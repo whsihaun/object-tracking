@@ -12,3 +12,4 @@
 |---|---|---|---|---|
 | YYYY-MM-DD | <예: Kiro · Auto> | <예: `tools/plot.py` 작성함> | <예: 출력 그림을 로그와 대조함> | `docs/meeting-notes/<파일>` |
 | 2026-11-02 ~ 11-03 | Claude Code · claude-opus-5-5 | `AGENTS.md` §0 · §8 작성함 (r0, `6188de1`). 설계 문서 결정 기록을 갱신함 (`fe27de7`, `d9ccf7f`). v2 패키지 · 과목 사이트를 대조함. 카메라 화각 · 15↔22 핀 케이블 · J8IM228 · Jetson.GPIO 풀업을 웹으로 조사함 (출처는 대화 답변에 링크). 표적 · 표적기 결정안과 2 축 표적기 상세안 (가정 수치 포함) 을 작성함 | <학생이 직접 작성> | `docs/meeting-notes/2026-11-02-1713-kickoff-r0.md` |
+| 2026-11-03 | Claude Code · claude-opus-5-5 | tmux 마우스 스크롤 설정을 확인함 — `~/.tmux.conf` 에 `set -g mouse on` 이 이미 있었고, 임시 tmux 서버로 `mouse on` 적용을 확인함 (파일 변경 없음). 세션 종료 문서를 작성함 | <학생이 직접 작성> | `docs/meeting-notes/2026-11-03-0454-tmux-mouse.md` |
