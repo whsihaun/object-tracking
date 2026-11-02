@@ -1,0 +1,14 @@
+# results/day12 -- python3 sim/reproduce.py --day 12
+
+Regression: the 8 refs/day10 runs regenerated with the current code (anti_windup / ff_velocity fields now always written)
+   | ref | hash of run_config.json | config: common fields compared | config problems | new fields (inactive) | summary: common fields | summary problems |
+   |---|---|---|---|---|---|---|
+   | base_s100_k0 | DIFFER | 26 | 0 | anti_windup='off', ff_velocity=False | 9 | 0 |
+   | base_s100_k20 | DIFFER | 26 | 0 | anti_windup='off', ff_velocity=False | 9 | 0 |
+   | base_s150_k0 | DIFFER | 26 | 0 | anti_windup='off', ff_velocity=False | 9 | 0 |
+   | base_s150_k20 | DIFFER | 26 | 0 | anti_windup='off', ff_velocity=False | 9 | 0 |
+   | base_s200_k0 | DIFFER | 26 | 0 | anti_windup='off', ff_velocity=False | 9 | 0 |
+   | base_s200_k20 | DIFFER | 26 | 0 | anti_windup='off', ff_velocity=False | 9 | 0 |
+   | impr_s150_k20 | same | 28 | 0 | - | 9 | 0 |
+   | impr_s200_k20 | same | 28 | 0 | - | 9 | 0 |
+   hash comparison: 6/8 DIFFER

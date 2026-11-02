@@ -1,0 +1,5 @@
+# results/day04 -- python3 sim/reproduce.py --day 04
+
+Gain grid 40 points x 8 s simulated = 320 s of simulated time (100 mm step, ki=0.03)
+Wall time is machine-dependent and printed to stdout only.
+points that settle within the 8 s run (5 % band): 32/40

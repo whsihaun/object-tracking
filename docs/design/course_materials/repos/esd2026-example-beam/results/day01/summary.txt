@@ -1,0 +1,8 @@
+# results/day01 -- python3 sim/reproduce.py --day 01
+
+Day-1 standard test: 100 mm step (-50 -> +50 mm), no disturbance, baseline PID, n=1 (scout)
+gains kp=0.5 ki=0.03 kd=0.2 fc=10.0 Hz, ToF budget 33.0 ms, servo limit 35.0 deg
+settling time (5 % band = 5 mm): 0.93 s
+settling time (2 % band = 2 mm): not settled (8 s run)
+overshoot: 6.8 %   saturation time: 0.21 s   servo travel: 529 deg
+loop rate 28.57 Hz, derivative window 3 samples, rows 229

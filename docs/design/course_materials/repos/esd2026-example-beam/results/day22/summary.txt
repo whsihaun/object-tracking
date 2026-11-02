@@ -1,0 +1,23 @@
+# results/day22 -- python3 sim/reproduce.py --day 22
+
+Final comparison (report table 1): standard coordinate, servo limit 30 deg, ToF 33 ms, PWM 50 Hz, both arms
+nominal = the unperturbed run; envelope = replicates 1..10 (noise seed, start +/-5 mm, pulse phase)
+
+   | metric | baseline nominal | improved nominal | baseline n=10 | improved n=10 |
+   |---|---|---|---|---|
+   | settling 5 % [s] | 2.29 | 1.42 | 1.83 ± 0.43 (n=10) | 1.41 ± 0.04 (n=10) |
+   | settling 2 % [s] | not settled | 2.36 | 5.48 (n=1), not settled 9/10 | 1.90 ± 0.45 (n=10) |
+   | overshoot [%] | 14.3 | 12.1 | 13.6 ± 1.4 (n=10) | 10.5 ± 1.4 (n=10) |
+   | recovery after pulse [s] | 1.98 | 0.95 | 2.10 ± 0.35 (n=10) | 0.91 ± 0.08 (n=10) |
+   | servo travel [deg] | 1176.8 | 1166.7 | 1211.0 ± 45.3 (n=10) | 1213.5 ± 32.0 (n=10) |
+   | time at limit [s] | 1.05 | 1.02 | 1.00 ± 0.06 (n=10) | 0.98 ± 0.05 (n=10) |
+
+Log integrity of the two nominal logs (tools/check_log.py --rate 28.5714):
+   PASS  results/day22/final_base.csv: n=458 duration=15.995s expected=458 mean_rate=28.57Hz max_gap=35.0ms tick=yes
+   PASS  results/day22/final_impr.csv: n=458 duration=15.995s expected=458 mean_rate=28.57Hz max_gap=35.0ms tick=yes
+
+Power control: same replication with sensor noise x5
+   settling 5 % [s]: baseline 4.15 ± 1.26 (n=8), not settled 2/10 | improved 3.12 ± 1.70 (n=10)
+   settling 2 % [s]: baseline 5.24 ± 0.26 (n=5), not settled 5/10 | improved 4.73 ± 0.45 (n=5), not settled 5/10
+   overshoot [%]: baseline 17.41 ± 5.86 (n=10) | improved 14.09 ± 5.42 (n=10)
+   recovery after pulse [s]: baseline 2.98 ± 0.27 (n=7), not recovered 3/10 | improved 2.60 ± 0.62 (n=10)

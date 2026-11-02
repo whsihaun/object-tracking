@@ -1,0 +1,11 @@
+{
+ "collisions": 0,
+ "deriv_window": 3,
+ "max_abs_x_mm": 128.511036,
+ "overshoot_pct": 14.255518,
+ "recovery_mean_s": null,
+ "rows": 458,
+ "sat_s": 0.945,
+ "settle_s": 2.29,
+ "travel_deg": 1018.417297
+}

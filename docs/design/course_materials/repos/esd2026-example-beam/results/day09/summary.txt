@@ -1,0 +1,17 @@
+# results/day09 -- python3 sim/reproduce.py --day 09
+
+Hold at 0 mm, pulses 30 deg x 0.5 s (sizes 0.8-1.0 x, signs from kick_seed 7). A = baseline, B = improved
+
+A. 'Each arm 60 s', next pulse 2 s after the ball settles (n=1)
+   | arm | pulses received | mean abs error 60 s [mm] | recovery [s] | servo travel [deg] | time at limit [s] |
+   |---|---|---|---|---|---|
+   | A | 14 | 10.14 | 2.15 | 4680 | 5.25 |
+   | B | 17 | 10.73 | 1.48 | 4876 | 5.99 |
+
+B. Matched: the same 12 pulses at fixed times (every 5 s) for both arms (n=1, then n=10)
+   | arm | pulses | recovery mean [s] | not recovered | mean abs error [mm] | servo travel [deg] | time at limit [s] |
+   |---|---|---|---|---|---|---|
+   | A | 12 | 1.79 | 1 | 8.48 | 4668 | 4.34 |
+   | B | 12 | 1.44 | 0 | 7.87 | 4682 | 4.38 |
+   A recovery at k=12, n=10: 1.94 ± 0.16 (n=10)
+   B recovery at k=12, n=10: 1.43 ± 0.06 (n=10)

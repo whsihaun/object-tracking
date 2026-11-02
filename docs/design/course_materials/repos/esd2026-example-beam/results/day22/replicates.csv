@@ -1,0 +1,201 @@
+condition,metric,rep,value
+baseline,settle_s@5%,1,1.4500
+baseline,settle_s@5%,2,2.2550
+baseline,settle_s@5%,3,1.4500
+baseline,settle_s@5%,4,2.2550
+baseline,settle_s@5%,5,2.3950
+baseline,settle_s@5%,6,1.5550
+baseline,settle_s@5%,7,1.4850
+baseline,settle_s@5%,8,2.3950
+baseline,settle_s@5%,9,1.5550
+baseline,settle_s@5%,10,1.4850
+improved,settle_s@5%,1,1.3800
+improved,settle_s@5%,2,1.4500
+improved,settle_s@5%,3,1.3450
+improved,settle_s@5%,4,1.3800
+improved,settle_s@5%,5,1.4150
+improved,settle_s@5%,6,1.4500
+improved,settle_s@5%,7,1.3800
+improved,settle_s@5%,8,1.4500
+improved,settle_s@5%,9,1.4500
+improved,settle_s@5%,10,1.3800
+baseline,settle_s@2%,1,
+baseline,settle_s@2%,2,
+baseline,settle_s@2%,3,
+baseline,settle_s@2%,4,5.4750
+baseline,settle_s@2%,5,
+baseline,settle_s@2%,6,
+baseline,settle_s@2%,7,
+baseline,settle_s@2%,8,
+baseline,settle_s@2%,9,
+baseline,settle_s@2%,10,
+improved,settle_s@2%,1,2.1850
+improved,settle_s@2%,2,2.2550
+improved,settle_s@2%,3,1.4150
+improved,settle_s@2%,4,2.3950
+improved,settle_s@2%,5,2.3950
+improved,settle_s@2%,6,1.5200
+improved,settle_s@2%,7,1.4500
+improved,settle_s@2%,8,2.3950
+improved,settle_s@2%,9,1.5550
+improved,settle_s@2%,10,1.4500
+baseline,overshoot_pct,1,12.7205
+baseline,overshoot_pct,2,14.8132
+baseline,overshoot_pct,3,11.8125
+baseline,overshoot_pct,4,12.2412
+baseline,overshoot_pct,5,13.2585
+baseline,overshoot_pct,6,14.4670
+baseline,overshoot_pct,7,12.4240
+baseline,overshoot_pct,8,15.4244
+baseline,overshoot_pct,9,15.4848
+baseline,overshoot_pct,10,13.7739
+improved,overshoot_pct,1,10.1064
+improved,overshoot_pct,2,11.8253
+improved,overshoot_pct,3,8.5246
+improved,overshoot_pct,4,8.9655
+improved,overshoot_pct,5,9.8069
+improved,overshoot_pct,6,10.9491
+improved,overshoot_pct,7,9.2933
+improved,overshoot_pct,8,12.6574
+improved,overshoot_pct,9,12.1124
+improved,overshoot_pct,10,10.4149
+baseline,recovery_mean_s,1,2.3333
+baseline,recovery_mean_s,2,1.9483
+baseline,recovery_mean_s,3,2.3450
+baseline,recovery_mean_s,4,1.5167
+baseline,recovery_mean_s,5,2.0650
+baseline,recovery_mean_s,6,2.5783
+baseline,recovery_mean_s,7,1.9717
+baseline,recovery_mean_s,8,1.8900
+baseline,recovery_mean_s,9,2.5783
+baseline,recovery_mean_s,10,1.7733
+improved,recovery_mean_s,1,1.0383
+improved,recovery_mean_s,2,0.9567
+improved,recovery_mean_s,3,1.0383
+improved,recovery_mean_s,4,0.9683
+improved,recovery_mean_s,5,0.8517
+improved,recovery_mean_s,6,0.8400
+improved,recovery_mean_s,7,0.8283
+improved,recovery_mean_s,8,0.8517
+improved,recovery_mean_s,9,0.8400
+improved,recovery_mean_s,10,0.9333
+baseline,travel_deg,1,1243.5663
+baseline,travel_deg,2,1130.0320
+baseline,travel_deg,3,1189.1274
+baseline,travel_deg,4,1184.3117
+baseline,travel_deg,5,1267.0593
+baseline,travel_deg,6,1166.0876
+baseline,travel_deg,7,1208.7086
+baseline,travel_deg,8,1276.3441
+baseline,travel_deg,9,1221.5858
+baseline,travel_deg,10,1222.7223
+improved,travel_deg,1,1239.4417
+improved,travel_deg,2,1166.1445
+improved,travel_deg,3,1184.0322
+improved,travel_deg,4,1193.6387
+improved,travel_deg,5,1216.8736
+improved,travel_deg,6,1195.3647
+improved,travel_deg,7,1205.3133
+improved,travel_deg,8,1278.0766
+improved,travel_deg,9,1222.2518
+improved,travel_deg,10,1233.5726
+baseline,sat_s,1,0.9100
+baseline,sat_s,2,1.0500
+baseline,sat_s,3,1.0150
+baseline,sat_s,4,1.0150
+baseline,sat_s,5,1.0850
+baseline,sat_s,6,1.0150
+baseline,sat_s,7,0.8750
+baseline,sat_s,8,1.0150
+baseline,sat_s,9,1.0150
+baseline,sat_s,10,1.0500
+improved,sat_s,1,0.9100
+improved,sat_s,2,1.0150
+improved,sat_s,3,0.9800
+improved,sat_s,4,1.0150
+improved,sat_s,5,0.9800
+improved,sat_s,6,0.9800
+improved,sat_s,7,0.9100
+improved,sat_s,8,1.0500
+improved,sat_s,9,0.9450
+improved,sat_s,10,1.0150
+baseline noise x5,settle_s@5%,1,
+baseline noise x5,settle_s@5%,2,4.2850
+baseline noise x5,settle_s@5%,3,2.7450
+baseline noise x5,settle_s@5%,4,5.3000
+baseline noise x5,settle_s@5%,5,4.5300
+baseline noise x5,settle_s@5%,6,1.7650
+baseline noise x5,settle_s@5%,7,
+baseline noise x5,settle_s@5%,8,4.2850
+baseline noise x5,settle_s@5%,9,5.0900
+baseline noise x5,settle_s@5%,10,5.1950
+improved noise x5,settle_s@5%,1,1.5200
+improved noise x5,settle_s@5%,2,2.3250
+improved noise x5,settle_s@5%,3,1.3100
+improved noise x5,settle_s@5%,4,2.9200
+improved noise x5,settle_s@5%,5,5.3350
+improved noise x5,settle_s@5%,6,1.6250
+improved noise x5,settle_s@5%,7,5.4050
+improved noise x5,settle_s@5%,8,4.1800
+improved noise x5,settle_s@5%,9,4.9850
+improved noise x5,settle_s@5%,10,1.5550
+baseline noise x5,settle_s@2%,1,
+baseline noise x5,settle_s@2%,2,
+baseline noise x5,settle_s@2%,3,
+baseline noise x5,settle_s@2%,4,5.4400
+baseline noise x5,settle_s@2%,5,5.4050
+baseline noise x5,settle_s@2%,6,4.8100
+baseline noise x5,settle_s@2%,7,
+baseline noise x5,settle_s@2%,8,
+baseline noise x5,settle_s@2%,9,5.1950
+baseline noise x5,settle_s@2%,10,5.3700
+improved noise x5,settle_s@2%,1,
+improved noise x5,settle_s@2%,2,4.3200
+improved noise x5,settle_s@2%,3,4.5650
+improved noise x5,settle_s@2%,4,
+improved noise x5,settle_s@2%,5,
+improved noise x5,settle_s@2%,6,
+improved noise x5,settle_s@2%,7,
+improved noise x5,settle_s@2%,8,4.3550
+improved noise x5,settle_s@2%,9,5.1250
+improved noise x5,settle_s@2%,10,5.3000
+baseline noise x5,overshoot_pct,1,19.5867
+baseline noise x5,overshoot_pct,2,25.2114
+baseline noise x5,overshoot_pct,3,9.0235
+baseline noise x5,overshoot_pct,4,10.2988
+baseline noise x5,overshoot_pct,5,12.7567
+baseline noise x5,overshoot_pct,6,18.3024
+baseline noise x5,overshoot_pct,7,14.1709
+baseline noise x5,overshoot_pct,8,26.4948
+baseline noise x5,overshoot_pct,9,18.3904
+baseline noise x5,overshoot_pct,10,19.9131
+improved noise x5,overshoot_pct,1,16.0619
+improved noise x5,overshoot_pct,2,20.9164
+improved noise x5,overshoot_pct,3,6.4627
+improved noise x5,overshoot_pct,4,7.4111
+improved noise x5,overshoot_pct,5,9.3176
+improved noise x5,overshoot_pct,6,14.7768
+improved noise x5,overshoot_pct,7,12.8796
+improved noise x5,overshoot_pct,8,23.2145
+improved noise x5,overshoot_pct,9,15.9697
+improved noise x5,overshoot_pct,10,13.8806
+baseline noise x5,recovery_mean_s,1,3.1150
+baseline noise x5,recovery_mean_s,2,
+baseline noise x5,recovery_mean_s,3,
+baseline noise x5,recovery_mean_s,4,2.8525
+baseline noise x5,recovery_mean_s,5,3.2550
+baseline noise x5,recovery_mean_s,6,2.9575
+baseline noise x5,recovery_mean_s,7,
+baseline noise x5,recovery_mean_s,8,3.3250
+baseline noise x5,recovery_mean_s,9,2.5550
+baseline noise x5,recovery_mean_s,10,2.7883
+improved noise x5,recovery_mean_s,1,3.0975
+improved noise x5,recovery_mean_s,2,3.2900
+improved noise x5,recovery_mean_s,3,1.2600
+improved noise x5,recovery_mean_s,4,2.1117
+improved noise x5,recovery_mean_s,5,3.1500
+improved noise x5,recovery_mean_s,6,3.0100
+improved noise x5,recovery_mean_s,7,2.4675
+improved noise x5,recovery_mean_s,8,2.5317
+improved noise x5,recovery_mean_s,9,2.8350
+improved noise x5,recovery_mean_s,10,2.2400

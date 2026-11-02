@@ -1,0 +1,32 @@
+# results/day07 -- python3 sim/reproduce.py --day 07
+
+A. Derivative cut-off sweep at the standard coordinate (baseline, n=1)
+   | fc [Hz] | fs/fc | realised window | settle 5 % [s] | overshoot [%] | recovery [s] | travel [deg] |
+   |---|---|---|---|---|---|---|
+   | 6 | 4.76 | 5 | 3.27 | 18.79 | 3.045 | 1113.9 |
+   | 7 | 4.08 | 4 | 2.29 | 15.20 | 2.357 | 1110.6 |
+   | 8 | 3.57 | 4 | 2.29 | 15.20 | 2.357 | 1110.6 |
+   | 9 | 3.17 | 3 | 1.35 | 10.89 | 2.123 | 1220.5 |
+   | 10 | 2.86 | 3 | 1.35 | 10.89 | 2.123 | 1220.5 |
+   | 11 | 2.60 | 3 | 1.35 | 10.89 | 2.123 | 1220.5 |
+   | 12 | 2.38 | 2 | 1.35 | 9.40 | 3.115 | 1582.3 |
+   | 14 | 2.04 | 2 | 1.35 | 9.40 | 3.115 | 1582.3 |
+   distinct command sequences among 8 cut-offs: 4 -> identical groups {7,8}, {9,10,11}, {12,14}
+
+B. Two gain candidates at the standard coordinate: G1 (kp 0.5, kd 0.2) vs G2 (kp 0.6, kd 0.25)
+   G1 nominal: settle 5 % 1.35 s, recovery 2.123 s; same config re-run x3: recovery 2.123 ± 0.000
+   G2 nominal: settle 5 % 1.21 s, recovery 2.567 s; same config re-run x3: recovery 2.567 ± 0.000
+   replicated (noise seed + start +/-5 mm + pulse phase 0-0.5 s), n=10:
+     G1 settle_s: 1.629 ± 0.426 (n=10)
+     G2 settle_s: 1.573 ± 0.403 (n=10)
+     G1 recovery_mean_s: 1.878 ± 0.379 (n=10)
+     G2 recovery_mean_s: 2.110 ± 0.415 (n=10)
+   power control: same replication with sensor noise x5:
+     G1 settle_s: 4.460 ± 0.848 (n=8), not settled 2/10
+     G2 settle_s: 4.626 ± 0.949 (n=8), not settled 2/10
+     G1 recovery_mean_s: 3.016 ± 0.380 (n=9), not recovered 1/10
+     G2 recovery_mean_s: 3.227 ± 0.153 (n=8), not recovered 2/10
+
+C. Direction check for 'noise always lengthens settling': 27 points (kp x kd x fc),
+   mean settling (5 %) over replicates 1..5 with noise x1 vs x0; a run that does not settle counts as 16 s
+   noise lengthens settling at 19, shortens at 7, no change at 1 of 27 points

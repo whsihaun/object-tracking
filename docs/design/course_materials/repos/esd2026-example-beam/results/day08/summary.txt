@@ -1,0 +1,21 @@
+# results/day08 -- python3 sim/reproduce.py --day 08
+
+A. Arm A = baseline, arm B = improved (anti-windup). Standard coordinate, n=10 replicates
+   | comparison | metric | A | B | B/A |
+   |---|---|---|---|---|
+   | as run: A 33 ms vs B 20 ms budget | settle_s | 1.63 ± 0.43 (n=10) | 0.88 ± 0.01 (n=10) | 0.541 |
+   | as run: A 33 ms vs B 20 ms budget | overshoot_pct | 11.75 ± 0.79 (n=10) | 2.80 ± 0.62 (n=10) | 0.239 |
+   | as run: A 33 ms vs B 20 ms budget | recovery_mean_s | 1.88 ± 0.38 (n=10) | 0.83 ± 0.01 (n=10) | 0.444 |
+   | matched: both 33 ms | settle_s | 1.63 ± 0.43 (n=10) | 1.29 ± 0.02 (n=10) | 0.789 |
+   | matched: both 33 ms | overshoot_pct | 11.75 ± 0.79 (n=10) | 8.97 ± 0.87 (n=10) | 0.763 |
+   | matched: both 33 ms | recovery_mean_s | 1.88 ± 0.38 (n=10) | 0.90 ± 0.09 (n=10) | 0.481 |
+
+B. Condition checks on the two nominal runs
+   old check (grep 'timing_budget' in driver log): ✓ budgets match
+   driver log actually says: ['vl53 start budget_us=33000', 'vl53 start budget_us=20000']
+   tools/check_arms.py on A33 + B20: FAIL
+      - 'tof_budget_ms' differs between runs: (20.0, 20000) in ['improved']; (33.0, 33000) in ['baseline']
+   tools/check_arms.py on A33 + B33 (all 22 runs): OK
+   arm from path 'runs/improved-vs-baseline/baseline_s01.json': improved (meta says: baseline)
+
+C. deadband_comp in the 33 run configs of this comparison (results/day08/run_metas.jsonl): ON in 0

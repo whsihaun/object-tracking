@@ -1,0 +1,18 @@
+# results/day03 -- python3 sim/reproduce.py --day 03
+
+A. End-stop scenario: step -100 -> +140 mm, then a 20 deg x 0.5 s pulse toward the far end at 3.5 s
+   baseline PID, servo limit 35 deg, guard soft limit 150 mm
+   | guard position source | collisions | impact speed [mm/s] | max x_true [mm] | guard engaged at x_true [mm] |
+   |---|---|---|---|---|
+   | no guard | 1 | 31 | 185.0 | - |
+   | linear formula (pre-audit) | 1 | 56 | 184.4 | 175.5 |
+   | hw.tof.to_mm (after fix) | 0 | - | 177.2 | 159.4 |
+
+   same scenario, noise seeds 1..10 -> runs with a collision: linear formula (pre-audit) 3/10, hw.tof.to_mm (after fix) 0/10
+
+B. Range sweep, raw 25..370 mm in 0.5 mm steps (tests/test_conversion.py does the same)
+   linear                       worst error -30.0 mm at raw 370.0 (x = 185.0 mm)
+   uniform-index, Day-1 table   worst error +3.5 mm at raw 370.0 (x = 185.0 mm)
+   uniform-index, Day-3 table   worst error -30.0 mm at raw 370.0 (x = 185.0 mm)
+   linear formula at the far stopper (x_true 185 mm): reads 155.0 mm
+   after the fix (bisect lookup, Day-3 table) vs the sensor model, d 25..400 mm: worst |error| 1.01 mm

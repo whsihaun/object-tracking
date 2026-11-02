@@ -1,4 +1,6 @@
-# Object Tracking + Laser Pointing — 인수인계 패키지 (2026-11-02)
+# Object Tracking + Laser Pointing — 인수인계 패키지 v2 (2026-11-02)
+
+> v2 (22:xx): 과목 자료 전체 사본(`course_materials/`), 대화 전체 원문(`14_full_conversation_transcript.md`), 처음 받은 첨부 원본, 대체된 결과물, 에이전트 작업 메모까지 모두 포함.
 
 ## 이 패키지는
 
@@ -30,16 +32,20 @@
 | `11_references.md` | 논문·특허·문서·프로젝트 출처 (확인 여부 표시) | 근거 필요할 때 |
 | `12_open_items_and_next_steps.md` | 마스터 확인이 필요한 것, 권장 첫 작업 순서 | 매 세션 시작 |
 | `13_design_discussion_log.md` | 설계 논의의 프롬프트 원문 기록과 논의 흐름 | 회고·AI 사용 기록 |
+| `14_full_conversation_transcript.md` | 마스터 메시지와 에이전트 답변 **전체 원문** (Discord) | 근거를 원문으로 확인할 때 |
 | `images/` | 리그 스케치, 팔 CAD 도면, 소프트웨어 구조도, 배선도 | |
 | `cad/` | 그림 생성 스크립트, 표적기 팔 STEP/STL | |
 | `templates/` | AGENTS §0·§8 초안, handoff 초안, AI 사용 기록 한 줄 초안 | 저장소 착수 때 |
-| `archive/original_agent_docs/` | 2026-10-08에 처음 받은 원본 문서 9개 (현재 결정과 다른 부분 있음) | 이력 확인용 |
+| `course_materials/` | 과목 사이트 13쪽 전체(Markdown + 원본 HTML), esd2026-starter·esd2026-example-beam 저장소 사본과 전체 이력(git bundle) | 과목 규칙 원문 확인 |
+| `archive/` | 처음 받은 원본 문서 9개, Discord 첨부 원본(zip + md 6개), 대체된 결과물(리그 스케치 v1) | 이력 확인용 |
+| `agent_notes/` | OpenClaw 에이전트의 날짜별 작업 메모 원본 | 결정 경위 추적 |
 
 ## 현재 상태 한눈에
 
 - **확정**: Orin Nano 단독 · JetPack 6.2.2 · 카메라 고정(정면) + 레이저 팬틸트 1세트 + 레이저 점 피드백 · 검출은 고전 방법 우선 · AI = 학습 예측기(칼만 CA + GRU 잔차) · 강화학습·MPC 미채택 · 2자유도 제어 + Ruckig 100Hz · MG90S + PCA9685 50Hz · arm 스위치 + 침입 감지
 - **권고(마스터 확정 전)**: 표적 뒤 배경판 채택 · 표적기 = 프린팅 없는 1서보 막대 팔 · 손은 시연·데이터 수집·녹화 재생 비교에만
-- **미결**: 렌즈 화각 · CSI 22핀 케이블 · 레이저 등급 · 5V 모듈 정격 전류 · 오린 메모리 · 남는 서보 수 · GPIO 핀 번호
+- **확인됨 (11-02)**: 오린 JetPack 6.2.3 (R36.5.2) · Python 3.10.12 · 메모리 8GB · 전원 모드 25W (MAXN SUPER로 바꿀 예정)
+- **미결**: 렌즈 화각 · CSI 22핀 케이블 · 레이저 등급 · 5V 모듈 정격 전류 · 남는 서보 수 · GPIO 핀 번호
 
 ## 이 저장소의 에이전트에게
 

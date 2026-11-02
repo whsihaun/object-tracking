@@ -2,7 +2,7 @@
 
 ## 1. JetPack 6.2.2 설치
 
-- JetPack 6.2.2 (Jetson Linux 36.5, Ubuntu 22.04, Python 3.10). JetPack 7.x도 오린 나노를 지원하지만 자료가 적어 비권장.
+- JetPack 6.2.2 (Jetson Linux 36.5, Ubuntu 22.04, Python 3.10). 실제 오린은 apt 업그레이드로 **6.2.3 (R36.5.2)** 이 설치됨 (2026-11-02 확인). 6.2.x 같은 계열이라 이 문서 내용은 그대로 적용. JetPack 7.x도 오린 나노를 지원하지만 자료가 적어 비권장.
 - 오린 나노 개발자 키트는 **SDK Manager 없이** 된다: JetPack 6.2.1 SD 카드 이미지를 Balena Etcher(맥·윈도우 가능)로 굽기 → 부팅 → APT로 6.2.2 업그레이드.
 - 공장 펌웨어가 오래돼 검은 화면·UEFI 셸이면 NVIDIA 시작 가이드의 펌웨어 업데이트 경로를 먼저 따른다.
 - 참고 (2026-10-08 확인): SDK Manager 호스트는 Ubuntu(x86_64·arm64)와 Windows 10/11(x86_64)만 지원하고 macOS는 없다. WSL2 + usbipd로 플래싱하는 공식 절차가 있으며, WSL 안에서 SDK Manager를 돌리는 방식은 JetPack 7.1부터 막혔지만 6.x는 해당 없음.

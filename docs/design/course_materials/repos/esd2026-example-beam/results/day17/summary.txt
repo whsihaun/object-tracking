@@ -1,0 +1,25 @@
+# results/day17 -- python3 sim/reproduce.py --day 17
+
+A. Standard coordinate under the two servo limits, n=10 replicates
+   | arm | limit [deg] | settle 5 % [s] | overshoot [%] | recovery [s] | time at limit [s] |
+   |---|---|---|---|---|---|
+   | baseline | 35 | 1.63 ± 0.43 (n=10) | 11.8 ± 0.8 (n=10) | 1.88 ± 0.38 (n=10) | 0.80 ± 0.05 (n=10) |
+   | baseline | 30 | 1.83 ± 0.43 (n=10) | 13.6 ± 1.4 (n=10) | 2.10 ± 0.35 (n=10) | 1.00 ± 0.06 (n=10) |
+   | improved | 35 | 1.29 ± 0.02 (n=10) | 9.0 ± 0.9 (n=10) | 0.90 ± 0.09 (n=10) | 0.77 ± 0.03 (n=10) |
+   | improved | 30 | 1.41 ± 0.04 (n=10) | 10.5 ± 1.4 (n=10) | 0.91 ± 0.08 (n=10) | 0.98 ± 0.05 (n=10) |
+
+Log integrity of the four nominal logs (written to a temporary folder, tools/check_log.py --rate 28.5714):
+   PASS  baseline_35deg.csv: n=458 duration=15.995s expected=458 mean_rate=28.57Hz max_gap=35.0ms tick=yes
+   PASS  baseline_30deg.csv: n=458 duration=15.995s expected=458 mean_rate=28.57Hz max_gap=35.0ms tick=yes
+   PASS  improved_35deg.csv: n=458 duration=15.995s expected=458 mean_rate=28.57Hz max_gap=35.0ms tick=yes
+   PASS  improved_30deg.csv: n=458 duration=15.995s expected=458 mean_rate=28.57Hz max_gap=35.0ms tick=yes
+
+B. References regenerated under 30 deg (approved), written to refs/day17/ (refs/day10/ kept)
+   base_s100_k0: settle 5 % 0.93 s, overshoot 5.69 %, recovery -
+   base_s100_k20: settle 5 % 0.93 s, overshoot 5.69 %, recovery 1.07 s
+   base_s150_k0: settle 5 % 1.21 s, overshoot 8.70 %, recovery -
+   base_s150_k20: settle 5 % 1.21 s, overshoot 8.70 %, recovery 1.41 s
+   base_s200_k0: settle 5 % 2.29 s, overshoot 14.26 %, recovery -
+   base_s200_k20: settle 5 % 2.29 s, overshoot 14.26 %, recovery 1.98 s
+   impr_s150_k20: settle 5 % 1.14 s, overshoot 6.53 %, recovery 0.97 s
+   impr_s200_k20: settle 5 % 1.42 s, overshoot 12.05 %, recovery 0.94 s

@@ -1,0 +1,36 @@
+# results/day05 -- python3 sim/reproduce.py --day 05
+
+A. Anchor (same gains as the rig run): 100 mm step, sim n=1
+   sim settling 5 %: 0.93 s, overshoot 6.8 %
+
+B. Room map: step size x pulse size, baseline vs improved (anti-windup clamp), servo limit 35 deg, n=1
+   | step [mm] | pulse [deg] | settle 5 % base | settle 5 % impr | recovery base | recovery impr | collisions base/impr |
+   |---|---|---|---|---|---|---|
+   | 50 | 0 | 2.26 | 2.26 | - | - | 0/0 |
+   | 50 | 10 | 2.26 | 2.26 | 0.76 | 0.76 | 0/0 |
+   | 50 | 20 | 2.26 | 2.26 | 0.96 | 0.96 | 0/0 |
+   | 50 | 30 | 2.26 | 2.26 | 1.21 | 1.20 | 0/0 |
+   | 100 | 0 | 0.93 | 1.28 | - | - | 0/0 |
+   | 100 | 10 | 0.93 | 1.28 | 0.76 | 0.76 | 0/0 |
+   | 100 | 20 | 0.93 | 1.28 | 1.07 | 0.97 | 0/0 |
+   | 100 | 30 | 0.93 | 1.28 | 1.41 | 1.13 | 0/0 |
+   | 150 | 0 | 1.10 | 1.03 | - | - | 0/0 |
+   | 150 | 10 | 1.10 | 1.03 | 0.89 | 0.76 | 0/0 |
+   | 150 | 20 | 1.10 | 1.03 | 1.39 | 0.96 | 0/0 |
+   | 150 | 30 | 1.10 | 1.03 | 1.46 | 1.13 | 0/0 |
+   | 200 | 0 | 1.35 | 1.24 | - | - | 0/0 |
+   | 200 | 10 | 1.35 | 1.24 | 1.39 | 0.76 | 0/0 |
+   | 200 | 20 | 1.35 | 1.24 | 2.12 | 0.96 | 0/0 |
+   | 200 | 30 | 1.35 | 1.24 | 2.03 | 1.21 | 0/0 |
+   | 250 | 0 | 2.50 | 1.90 | - | - | 0/0 |
+   | 250 | 10 | 2.50 | 1.90 | 3.26 | 0.77 | 0/0 |
+   | 250 | 20 | 2.50 | 1.90 | 3.26 | 1.25 | 0/0 |
+   | 250 | 30 | 2.50 | 1.90 | 3.15 | 1.46 | 0/0 |
+
+C. Velocity feed-forward scout at the standard coordinate (n=1): reference shaped as a cosine profile
+   | arm | settle 5 % [s] | overshoot [%] | recovery [s] |
+   |---|---|---|---|
+   | baseline (step) | 1.35 | 10.9 | 2.12 |
+   | anti-windup only (step) | 1.24 | 7.8 | 0.96 |
+   | anti-windup + velocity FF, 200 mm/s profile | 2.15 | 42.4 | 1.04 |
+   | anti-windup + velocity FF, 400 mm/s profile | 1.45 | 16.5 | 1.05 |

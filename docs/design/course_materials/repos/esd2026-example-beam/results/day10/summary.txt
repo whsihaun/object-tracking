@@ -1,0 +1,21 @@
+# results/day10 -- python3 sim/reproduce.py --day 10
+
+A. Standard-coordinate baseline log, then rows 1.90-2.40 s removed (14 of 458 rows) as a stalled buffered writer would
+   full    settle 5 %: 1.35 s, overshoot 10.9 %, rows 458
+   gapped  settle 5 %: 0.82 s, overshoot 4.8 %, rows 444
+   tools/check_log.py --rate 28.5714:
+     PASS  results/day10/std_base_full.csv: n=458 duration=15.995s expected=458 mean_rate=28.57Hz max_gap=35.0ms tick=yes
+     VOID  results/day10/std_base_gapped.csv: n=444 duration=15.995s expected=458 mean_rate=27.70Hz max_gap=525.0ms tick=yes
+           - sample count 444 vs expected 458 (-3.1%, limit +/-1%)
+           - largest gap 525.0 ms after row 55 (limit 52.5 ms)
+           - tick does not advance by 1 at 1 place(s), first after row 55
+
+B. Reference runs frozen for the report (refs/day10/, servo limit 35 deg, run_config schema of Day 10)
+   base_s100_k0: settle 5 % 0.93 s, overshoot 6.78 %, recovery -
+   base_s100_k20: settle 5 % 0.93 s, overshoot 6.78 %, recovery 1.07 s
+   base_s150_k0: settle 5 % 1.10 s, overshoot 7.41 %, recovery -
+   base_s150_k20: settle 5 % 1.10 s, overshoot 7.41 %, recovery 1.39 s
+   base_s200_k0: settle 5 % 1.35 s, overshoot 10.89 %, recovery -
+   base_s200_k20: settle 5 % 1.35 s, overshoot 10.89 %, recovery 2.12 s
+   impr_s150_k20: settle 5 % 1.03 s, overshoot 5.32 %, recovery 0.96 s
+   impr_s200_k20: settle 5 % 1.24 s, overshoot 7.79 %, recovery 0.96 s

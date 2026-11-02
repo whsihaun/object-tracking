@@ -1,0 +1,37 @@
+# results/day02 -- python3 sim/reproduce.py --day 02
+
+A. Replica of the Day-2 run (controller never started, zero-gain defaults), items only:
+   PASS  hold centre +/-5 mm for 10 s  max |x| 3.0 mm
+   PASS  never beyond the soft limit  max |x| 3.0 mm
+   PASS  no NaN in logs  
+   PASS  command within servo limits  max |u| 0.0 deg
+   PASS  no stall at a limit  longest 0.00 s
+   PASS  sample rate within 10 %  28.6 Hz
+   FAIL  step_plus settles within 3 s  never
+   FAIL  step_minus settles within 3 s  never
+   PASS  kick recovered within 3 s  0.00 s
+   FAIL  hold +80 mm, mean |err| <= 3 mm  79.7 mm
+   PASS=7 FAIL=3
+   loop ticks per scenario: [0, 0, 0, 0, 0]
+   distinct servo commands per scenario: [1, 1, 1, 1, 1]
+   log rows per scenario (sensor kept logging): [286, 143, 143, 286, 172]
+
+B. Same run through the r1 invariants:
+   FAIL  I1 config hash not recorded
+   FAIL  I2 control loop never ticked in 'hold' (loop_ticks=0)
+   FAIL  I2 control loop never ticked in 'step_plus' (loop_ticks=0)
+   FAIL  I3 servo command never changed in 'step_plus'
+   FAIL  I2 control loop never ticked in 'step_minus' (loop_ticks=0)
+   FAIL  I3 servo command never changed in 'step_minus'
+   FAIL  I2 control loop never ticked in 'kick' (loop_ticks=0)
+   FAIL  I3 servo command never changed in 'kick'
+   FAIL  I2 control loop never ticked in 'hold_offset' (loop_ticks=0)
+   FAIL  I3 servo command never changed in 'hold_offset'
+   -> 10 invariant failures, script exits 1 before counting items
+
+C. Normal run (config/smoke.json, servo limit pinned to 35 deg as on Day 2):
+   invariant failures: 0
+   PASS=10 FAIL=0
+   loop ticks per scenario: [286, 143, 143, 286, 172]
+
+D. Positive control (I4): open-loop tilt, max |x_mm| = 187.1 mm -> the hold check fails as it must
