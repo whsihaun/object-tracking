@@ -37,7 +37,8 @@
 | `cad/` | 그림 생성 스크립트, 표적기 팔 STEP/STL | |
 | `templates/` | AGENTS §0·§8 초안, handoff 초안, AI 사용 기록 한 줄 초안 | 저장소 착수 때 |
 | `course_materials/` | 과목 사이트 13쪽 전체(Markdown + 원본 HTML), esd2026-starter·esd2026-example-beam 저장소 사본과 전체 이력(git bundle) | 과목 규칙 원문 확인 |
-| `archive/` | 처음 받은 원본 문서 9개, Discord 첨부 원본(zip + md 6개), 대체된 결과물(리그 스케치 v1) | 이력 확인용 |
+| `archive/` | 처음 받은 원본 문서 9개, Discord 첨부 원본(zip + md 6개), 대체된 결과물(리그 스케치 v1 · v2) | 이력 확인용 |
+| `../parts-list.md` | 전체 부품 목록 (보유 · 구매 상태, 2026-11-07 신설, 단일 원본) | 구매 · 조립 |
 | `agent_notes/` | OpenClaw 에이전트의 날짜별 작업 메모 원본 | 결정 경위 추적 |
 
 ## 현재 상태 한눈에
