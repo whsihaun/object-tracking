@@ -17,7 +17,7 @@
 
 | 과목 전제 | 이 프로젝트 | 대응안 (마스터 결정 필요) |
 |---|---|---|
-| Raspberry Pi 3 B+/4 | Jetson Orin Nano (사용 허가). 표적기만 Raspberry Pi 4 (2026-11-07, `AGENTS.md` r1) | §0에 오린 명시. Pi 전용 항목 대체: `vcgencmd get_throttled` → `tegrastats`/`jtop`·`nvpmodel -q` 기록, `raspi-config` → 표적기 Pi 의 I2C 켜기에만 (학생 sudo), 320×240 권고 → 720p 가능하지만 처리 시간 측정 후 결정, `pigpiod` → 해당 없음(PCA9685) |
+| Raspberry Pi 3 B+/4 | Jetson Orin Nano (사용 허가). 표적기만 Raspberry Pi 3B (2026-11-07 · 기종 2026-11-08, `AGENTS.md` r1 · r2) | §0에 오린 명시. Pi 전용 항목 대체: `vcgencmd get_throttled` → `tegrastats`/`jtop`·`nvpmodel -q` 기록, `raspi-config` → 표적기 Pi 의 I2C 켜기에만 (학생 sudo), 320×240 권고 → 720p 가능하지만 처리 시간 측정 후 결정, `pigpiod` → 해당 없음(PCA9685) |
 | 에이전트는 sudo 안 씀 | `nvpmodel`, `jetson_clocks`, `apt` 필요 | 마스터가 직접 실행하고 handoff "환경 유의"에 기록 |
 | 한계는 `hw/limits.py` | 원본 문서는 config.yaml에 튜닝값 | 한계 상수만 `hw/limits.py`, 튜닝값·플래그는 config |
 | 변환은 `src/sensing/calib.py` 한 곳 | 원본 문서 `geometry.py` | 이름을 과목 경로로 맞춤 (`09` 코드 구조) |

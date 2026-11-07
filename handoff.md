@@ -12,7 +12,7 @@
 2. 학생 검토 반영: 회의록의 「가정」 목록 · `docs/parts-list.md` · `docs/design/images/rig_sketch_v3.png` · 02 · 03 · 04 변경분에서 학생이 고친 점을 반영
 3. 부품 확인 · 구매 (`docs/parts-list.md` 0 절) → 막대 · MG90S 실측값으로 `docs/design/cad/rig_sketch_v3.py` 의 `STICK_*` · `SV_*` 를 고치고 그림 재생성 (수치가 바뀐 문서는 필드 대조)
 4. `docs/design/templates/ai-usage_entry_draft.md` 의 OpenClaw 설계 단계 줄을 `docs/ai-usage.md` 에 추가 (검토 범위는 학생이 작성)
-5. 환경 점검: 오린 (`docs/design/05` 8 절, 그룹 `gpio` `i2c` `video`, MAXN SUPER) + Pi 4 (OS · `i2c` 그룹 · `raspi-config` I2C 켜기 · venv · git clone). `sudo` 는 학생이 실행하고 결과만 기록, 확인은 `i2cdetect -y 7` (오린) · `-y 1` (Pi) 에 `40`
+5. 환경 점검: 오린 (`docs/design/05` 8 절, 그룹 `gpio` `i2c` `video`, MAXN SUPER) + Pi 3B (OS · `i2c` 그룹 · `raspi-config` I2C 켜기 · venv · git clone). `sudo` 는 학생이 실행하고 결과만 기록, 확인은 `i2cdetect -y 7` (오린) · `-y 1` (Pi) 에 `40`
 6. 회로 확정 계획: 오린 40 핀 레벨 · 레이저 2N2222 + 베이스 풀다운 · arm 스위치 외부 10 kΩ 풀업 재확인 · GPIO 핀 · PCA9685 #1 (ch0 pan · ch1 tilt) · #2 (ch0 어깨 · ch1 팔꿈치) · 서보 전원 차단 스위치 배선. LED · 멀티미터 시험은 학생 입회
 7. 0 단계 안전: `hw/limits.py` (레이저 pan · tilt, 표적기 q1 20°~160° · q2 −165°~−15° 가정 + 출처 주석) + `src/safety.py` 의 `allow_laser()` + 가짜 상태 시험 (조건마다 OFF 양성 대조). 구동 없음
 8. 표적기 코드 (Pi 에서 실행): seed → 궤적 파일 생성 순수 함수 (원 · 8 자 역기구학 q2 < 0, ramp, reversal, `rand_<seed>`) + 재생기 (PCA9685 #2, 가짜 백엔드) + 시험 (같은 seed → 같은 파일, 다른 seed → 다름, 한계 위반 → FAIL). 실구동 · 혼 장착 (서보 중앙) 은 학생
@@ -23,11 +23,11 @@
 - `docs/design/cad/README.md` (그림 스크립트, 오린 기본 python3 로 실행)
 
 ## 확정 (재론 불요)
-- `AGENTS.md` r0 — 학생 · 2026-11-03 03:10 / r1 (표적기 = RPi 4 + PCA9685 #2) — 학생 · 2026-11-07 02:06 · 02:18, 승인 02:23
+- `AGENTS.md` r0 — 학생 · 2026-11-03 03:10 / r1 (표적기 = RPi + PCA9685 #2) — 학생 · 2026-11-07 02:06 · 02:18, 승인 02:23 / r2 (기종 RPi 3B) — 학생 · 2026-11-08 02:30, 승인 02:35
 - trailer `Assisted-by: Claude Code (<모델 ID>)` · 커밋 메시지 영어 · 일정 미정 · JetPack 6.2.3 유지 — 학생 · 2026-11-03
 - 카메라 IMX219 130° + 15↔22 핀 케이블 · 표적 = 흰 무광 탁구공 · 표적기 = 2 축 막대 팔 — 학생 · 2026-11-03
 - 팔꿈치 혼 B (서보 중앙 = 막대 2 를 카메라 기준 시계 방향 90°) — 학생 · 2026-11-07 01:57
-- 서보 5V 모듈 하나 + 서보 전원 차단 스위치 하나 · Pi = RPi 4 · 부품 목록은 `docs/parts-list.md` 에만 — 학생 · 2026-11-07 02:23
+- 서보 5V 모듈 하나 + 서보 전원 차단 스위치 하나 · Pi = RPi 3B (2026-11-08 02:30 정정) · 부품 목록은 `docs/parts-list.md` 에만 — 학생 · 2026-11-07 02:23
 
 ## 미결 (결정할 사람)
 - 부품 보유 · 구매 (PCA9685 #2 · MG90S 4 개 · 케이블 · Pi 전원 · microSD · 5V 모듈 정격 · 레이저 등급 · 스위치 2 종 · 점보 막대) — 학생

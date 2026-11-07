@@ -5,7 +5,8 @@ Changes from v2:
 - target mover: two-axis arm from jumbo craft (ice-cream) sticks, no CAD, drawn at true size
 - elbow horn mounted bent (option B, student 2026-11-07 01:57): servo centre = stick 2 at -90 deg
 - all four MG90S servos drawn in blue with their driver
-- target mover servos on a Raspberry Pi 4 + second PCA9685 behind the board (student 2026-11-07 02:06 / 02:18);
+- target mover servos on a Raspberry Pi 3B + second PCA9685 behind the board (student 2026-11-07 02:06 / 02:18;
+  board model corrected from Pi 4 to 3B 2026-11-08 02:30, same 85 x 56 mm footprint and 40-pin header);
   Jetson keeps the camera and the laser pan-tilt (PCA9685 ch0/ch1)
 - one servo power kill switch for all four servos, operator side, camera stand positions
 
@@ -140,7 +141,7 @@ PT_PARTS = [
     ("tilt", (-1.7, 0.6, LASER_Y + 0.7, LASER_Y + 0.7 + SV_H / 10, AXIS_H - 0.61, AXIS_H + 0.61), "servo"),
     ("laser", (-1.0, 3.0, LASER_Y - 0.5, LASER_Y + 0.5, AXIS_H - 0.5, AXIS_H + 0.5), "laser"),
 ]
-# Raspberry Pi 4 for the target mover (rig cm): behind the board on the plank, hidden from the camera
+# Raspberry Pi 3B for the target mover (rig cm): behind the board on the plank, hidden from the camera
 PI_BOX = (D_BOARD + BOARD_T + 2.0, D_BOARD + BOARD_T + 7.6, -4.25, 4.25, 0.3, 1.9)
 PCA2_BOX = (PI_BOX[0], PI_BOX[0] + 2.5, 5.0, 11.2, 0.3, 1.5)   # second PCA9685 on the Pi's I2C bus 1
 CABLE_HOLE_MM = (-20.0, -15.0, 5.0)        # h, z rel. shoulder, radius: through block + board
@@ -361,7 +362,7 @@ servo_tag(ax, (sh_cm[0], (sh_cm[4] + sh_cm[5]) / 2), "어깨 (Pi)", (60, 6))
 servo_tag(ax, (el_cm[0], (el_cm[4] + el_cm[5]) / 2), "팔꿈치 (Pi)", (58, 14))
 ax.add_patch(Rectangle((PI_BOX[0], PI_BOX[4]), PI_BOX[1] - PI_BOX[0], PI_BOX[5] - PI_BOX[4],
                        fc=C_ELEC, ec="k", zorder=6))
-ax.annotate("Raspberry Pi 4\n+ PCA9685 #2\n(판 뒤, 표적기 전용)", xy=((PI_BOX[0] + PI_BOX[1]) / 2, PI_BOX[5]), xytext=(92, 24),
+ax.annotate("Raspberry Pi 3B\n+ PCA9685 #2\n(판 뒤, 표적기 전용)", xy=((PI_BOX[0] + PI_BOX[1]) / 2, PI_BOX[5]), xytext=(92, 24),
             fontsize=7, ha="center", arrowprops=dict(arrowstyle="->", lw=0.6), zorder=7)
 dim(ax, (0, -6), (D_BOARD, -6), f"카메라 → 배경판 {D_BOARD:.0f} (가정 유지)", (0, -2.5))
 dim(ax, (6, 0), (6, AXIS_H), f"광축 높이 {AXIS_H:.0f}", (5, -4), fs=8)
@@ -381,8 +382,8 @@ changes = [
               f"{FOV_N[1]:.0f}~{FOV_W[1]:.0f}°. 판 거리 {D_BOARD:.0f} 유지, 화면의 "
               f"{100 * (1 - BOARD_W / fr_n[0]):.0f}~{100 * (1 - BOARD_W / fr_w[0]):.0f}% 는 판 밖 → 마스킹"),
     ("받침 위치", f"받침 나사 자리 D = {D_BOARD:.0f} · {STAND_ALT[0]:.0f} · {STAND_ALT[1]:.0f} (좁은 화각 기준 최소 D ≈ {d_min:.0f})"),
-    ("보드 분리", "Jetson = 카메라 · 레이저 (PCA9685 #1 ch0·ch1). Raspberry Pi 4 + PCA9685 #2 = 표적기 서보 2 개 전용, 판 뒤 "
-                "(학생 11-07 02:06 · 02:18). "
+    ("보드 분리", "Jetson = 카메라 · 레이저 (PCA9685 #1 ch0·ch1). Raspberry Pi 3B + PCA9685 #2 = 표적기 서보 2 개 전용, 판 뒤 "
+                "(학생 11-07 02:06 · 02:18, 기종 11-08). "
                 "두 보드는 LAN 으로만 연결 → 추적 코드가 표적기 명령을 물리적으로 못 읽음 (§8)"),
     ("표적기", f"점보 아이스크림 막대 {STICK_LEN:.0f}×{STICK_W:.0f}×{STICK_T:.0f} mm 2 개 (판매 표기, 실측 필요). "
               f"축 간격 {L1_MM:.0f} → 막대 {stick_need:.0f} mm 필요 (일반 114 mm 는 짧음)"),
@@ -390,7 +391,7 @@ changes = [
     ("모터 = 파랑", "MG90S 4 개: pan · tilt (Jetson 의 PCA9685 #1), 어깨 · 팔꿈치 (Pi 의 PCA9685 #2). 실제 크기, 가려진 부분은 점선"),
     ("적층 · 두께", f"판 → 공 중심 {D_BALL:.0f} mm (⑤-b). 두께 1.5~2 mm 에서 막대 1 앞뒤 처짐 약 {DEFL[2.0]:.1f}~{DEFL[1.5]:.1f} mm"),
     ("배선 · 안전", "표적기 서보선은 블록 · 판 관통 구멍으로 Pi 에 (1 m 연장선 없앰). 서보 5V 모듈 하나 + 차단 스위치 하나로 "
-                  "서보 4 개 모두 차단. Pi 는 자기 USB-C 전원. 작업자 = 카메라 뒤"),
+                  "서보 4 개 모두 차단. Pi 는 자기 micro-USB 전원. 작업자 = 카메라 뒤"),
     ("(선택)", "판 오른쪽 위 동기 LED: Pi 가 런 시작 때 깜빡임 → 표적기 로그와 카메라 시각 맞춤"),
 ]
 y = 0.98
@@ -426,7 +427,7 @@ ax.add_patch(Rectangle((PCA2_BOX[0], PCA2_BOX[2]), PCA2_BOX[1] - PCA2_BOX[0], PC
 ax.text(PCA2_BOX[1] + 0.5, (PCA2_BOX[2] + PCA2_BOX[3]) / 2, "PCA9685 #2\n(Pi I2C 1)", fontsize=6.5, va="center")
 ax.add_patch(Rectangle((PI_BOX[0], PI_BOX[2]), PI_BOX[1] - PI_BOX[0], PI_BOX[3] - PI_BOX[2], fc=C_ELEC,
                        ec="k", zorder=5))
-ax.text((PI_BOX[0] + PI_BOX[1]) / 2, PI_BOX[2] - 2, "Pi 4\n(USB-C\n5V 3A 별도)", fontsize=6.5, ha="center", va="top")
+ax.text((PI_BOX[0] + PI_BOX[1]) / 2, PI_BOX[2] - 2, "Pi 3B\n(micro-USB\n5V 2.5A 별도)", fontsize=6.5, ha="center", va="top")
 ax.text(40, -26, "Jetson ↔ Pi: LAN 만 (실시간 통신 없음)", fontsize=7, color=C_ELEC, ha="center")
 ax.add_patch(Rectangle((bx0, -BOARD_W / 2), BOARD_T, BOARD_W, fc=C_BOARD, ec="k"))
 for yb in (-BOARD_W / 2 + 4, BOARD_W / 2 - 4):
@@ -551,7 +552,7 @@ notes = (
     f"• 공 평면(판 앞 {BALL_GAP:.1f})에서 1 px ≈ {mpp_n:.1f}~{mpp_w:.1f} mm, 서보 한 단계 {STEP_DEG}° ≈ {step_mm:.1f} mm (서보 매핑 측정으로 확정). 명중 반지름 r = 20 mm\n"
     f"• 관절 한계 (어깨 {Q1_LIM[0]:.0f}~{Q1_LIM[1]:.0f}°, 팔꿈치 {Q2_LIM[0]:.0f}~{Q2_LIM[1]:.0f}°) 는 가정, hw/limits.py 에만 두고 바꿀 때 계획 승인 (§3-2). "
     f"처짐 계산은 자작나무 E = 10 GPa · 끝 질량 {M_TIP:.0f} g 가정\n"
-    "• Pi: 보유한 RPi 4 가정 (Pi 3 도 충분). PCA9685 #2 는 Pi I2C 버스 1 (핀 1 3.3V · 3 SDA · 5 SCL · 6 GND, 0x40), V+ 는 서보 5V 모듈. 팔꿈치 서보선 약 25 cm 필요\n"
+    "• Pi: Raspberry Pi 3B (학생 11-08). PCA9685 #2 는 Pi I2C 버스 1 (핀 1 3.3V · 3 SDA · 5 SCL · 6 GND, 0x40), V+ 는 서보 5V 모듈. 팔꿈치 서보선 약 25 cm 필요\n"
     "• 표적기 명령 로그는 평가 전용 · 막대 · 서보 · 블록은 무광 검정 · 레이저는 판 위 끝 − 5 아래, 판이 빛을 막음 · 서보 4 개 → 5V 모듈 3A 이상 권장"
 )
 fig.text(0.5, 0.006, notes, ha="center", va="bottom", fontsize=9.5,

@@ -1,7 +1,8 @@
 """System architecture and wiring diagrams.
 
-v2 (2026-11-07): target mover on a separate Raspberry Pi 4 + second PCA9685; one servo
+v2 (2026-11-07): target mover on a separate Raspberry Pi + second PCA9685; one servo
 power kill switch; arm-switch pull-up drawn as external.
+v2.1 (2026-11-08): Pi model corrected to 3B (micro-USB 5 V 2.5 A supply); wiring unchanged.
 Run: python3 docs/design/cad/diagrams.py -> docs/design/images/{system_architecture,wiring}.png
 """
 from pathlib import Path
@@ -63,7 +64,7 @@ block(ax, 0.3, 2.9, 3.6, 2.9, "안전 감시 (매 주기)",
 block(ax, 4.4, 2.9, 3.2, 2.9, "로거 스레드",
       "CSV (큐로 받아 별도 기록)\nt, tick, frame_ts, u_px, v_px,\ndetected, pan_deg, tilt_deg,\nlaser_on, proc_ms + α\n실제 적용 노출·게인 기록", fc="#f4f4f4", ec="#777777")
 
-block(ax, 0.3, 0.2, 7.3, 2.1, "표적기 — Raspberry Pi 4 (별도 보드)",
+block(ax, 0.3, 0.2, 7.3, 2.1, "표적기 — Raspberry Pi 3B (별도 보드)",
       "시드 고정 궤적 재생 (원·8자·속도 램프·반전)\nPCA9685 #2 ch0 어깨 · ch1 팔꿈치\n명령 로그는 평가 전용 — 추적 코드는 읽지 않음 (보드가 달라 물리적으로 분리)",
       fc="#f3eefe", ec="#7a5bd6")
 ax.text(12.4, 1.2, "분석(오프라인): 로그 무결성 검사 → 지표·비교표\n예측기 비교는 같은 녹화 궤적 재생으로",
@@ -94,9 +95,9 @@ block(ax, 3.5, 4.6, 4.4, 6.2, "Jetson Orin Nano",
 block(ax, 8.8, 7.4, 3.3, 3.4, "PCA9685 #1 (0x40)",
       "Jetson 옆\nVCC ← Jetson 3.3V\nV+ ← 서보 5V\nch0 레이저 pan\nch1 레이저 tilt")
 block(ax, 12.7, 8.2, 2.9, 2.6, "레이저 서보", "MG90S × 2\n(팬틸트 키트)\n50Hz PWM", fc="#eef3ff", ec="#1f5fd6")
-block(ax, 16.4, 4.6, 3.3, 6.2, "Raspberry Pi 4",
+block(ax, 16.4, 4.6, 3.3, 6.2, "Raspberry Pi 3B",
       "표적기 전용, 배경판 뒤\n40핀 (3.3V 로직)\n\n1번 3.3V → PCA9685 #2 VCC\n3번 SDA (GPIO2)\n5번 SCL (GPIO3)\n(I2C 버스 1)\n6번 GND\n"
-      "(선택) GPIO → 330Ω → 동기 LED\n\n전원: USB-C 5V 3A 어댑터\n(서보 전원과 분리)",
+      "(선택) GPIO → 330Ω → 동기 LED\n\n전원: micro-USB 5V 2.5A 어댑터\n(서보 전원과 분리)",
       fc="#eefaf0", ec="#3a9d5d")
 block(ax, 12.7, 4.0, 3.2, 3.4, "PCA9685 #2 (0x40)",
       "Pi 옆 (판 뒤)\nVCC ← Pi 3.3V\nV+ ← 서보 5V\nch0 표적기 어깨\nch1 표적기 팔꿈치")
