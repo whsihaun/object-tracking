@@ -9,6 +9,8 @@ Changes from v2:
   board model corrected from Pi 4 to 3B 2026-11-08 02:30, same 85 x 56 mm footprint and 40-pin header);
   Jetson keeps the camera and the laser pan-tilt (PCA9685 ch0/ch1)
 - one servo power kill switch for all four servos, operator side, camera stand positions
+- 2026-11-14: triangular braces moved onto the plank edges (were drawn at +-26 cm, off the 30 cm plank);
+  the servo power run behind the board moved inward to clear the right brace
 
 Rig frame (cm): x = camera -> board, y = camera's left, z = up. Camera-view panels use
 h = -y (camera's right). Arm detail panels use mm relative to the shoulder axis.
@@ -41,6 +43,9 @@ MARGIN = 5.0                       # work area inset from board edge
 AXIS_H = 20.0                      # optical axis height above plank (= laser beam height)
 CAM_Y, LASER_Y = -3.0, 3.0         # baseline 6
 PLANK_X0, PLANK_X1, PLANK_W = -16.0, D_BOARD + 17.0, 30.0
+BRACE_T, BRACE_H = 1.8, 18.0               # triangular braces behind the board, same stock as the plank
+BRACE_Y = PLANK_W / 2 - BRACE_T / 2        # brace centre: flush with the plank edges
+PWR_Y = 12.2                               # servo power run along the plank, between PCA9685 #2 and the right brace
 
 # --- lens (assumption until measured with a checkerboard) ---
 LENS_DFOV = 130.0                  # deg, diagonal, seller spec
@@ -145,6 +150,9 @@ PT_PARTS = [
 PI_BOX = (D_BOARD + BOARD_T + 2.0, D_BOARD + BOARD_T + 7.6, -4.25, 4.25, 0.3, 1.9)
 PCA2_BOX = (PI_BOX[0], PI_BOX[0] + 2.5, 5.0, 11.2, 0.3, 1.5)   # second PCA9685 on the Pi's I2C bus 1
 CABLE_HOLE_MM = (-20.0, -15.0, 5.0)        # h, z rel. shoulder, radius: through block + board
+# behind the board (plan view): braces must stand on the plank and clear the Pi, PCA9685 #2 and the power run
+assert BRACE_Y + BRACE_T / 2 <= PLANK_W / 2, "brace hangs off the plank"
+assert BRACE_Y - BRACE_T / 2 > max(PI_BOX[3], PCA2_BOX[3], PWR_Y), "brace overlaps a part behind the board"
 
 
 # ---------------- optics and workspace ----------------
@@ -306,8 +314,8 @@ ax3 = fig.add_subplot(gs[0, 0], projection="3d")
 ax3.set_title("① 전체 모습 (등각)", fontsize=12)
 ax3.computed_zorder = False
 box3d(ax3, PLANK_X0, PLANK_X1, -PLANK_W / 2, PLANK_W / 2, -1.8, 0, C_WOOD, 0.6, 1)
-for yb in (-BOARD_W / 2 + 4, BOARD_W / 2 - 4):
-    pc = Poly3DCollection([[(bx1, yb, 0), (PLANK_X1, yb, 0), (bx1, yb, 18)]],
+for yb in (-BRACE_Y, BRACE_Y):
+    pc = Poly3DCollection([[(bx1, yb, 0), (PLANK_X1, yb, 0), (bx1, yb, BRACE_H)]],
                           facecolor=C_WOOD, edgecolor="k", lw=0.3)
     pc.set_zorder(1)
     ax3.add_collection3d(pc)
@@ -322,7 +330,7 @@ ax3.scatter([ball_x], [ball_y], [ball_z], s=140, color="white", edgecolor="k", z
 ax3.plot([1.5, ball_x], [LASER_Y, ball_y], [AXIS_H, ball_z], color=C_LASER, lw=1, ls="--", zorder=41)
 box3d(ax3, *PI_BOX, C_ELEC, 0.9, 1)
 box3d(ax3, *PCA2_BOX, C_ELEC, 0.9, 1)
-ax3.plot([-11, 6, PI_BOX[0] + 1, PI_BOX[0] + 1], [9.5, 13.5, 13.5, PCA2_BOX[3]], [1, 0.3, 0.3, 1],
+ax3.plot([-11, 6, PI_BOX[0] + 1, PI_BOX[0] + 1], [9.5, PWR_Y, PWR_Y, PCA2_BOX[3]], [1, 0.3, 0.3, 1],
          color=C_PWR, lw=1.2, ls="--", zorder=1)
 ax3.text(D_BOARD - 6, ball_y + 12, ball_z + 14, "서보 2 (Pi)", color=C_SERVO, fontsize=9, fontweight="bold", zorder=42)
 ax3.text(PI_BOX[1], 8, 8, "Pi (판 뒤)", color=C_ELEC, fontsize=8, fontweight="bold", zorder=42)
@@ -340,7 +348,7 @@ ax.add_patch(Rectangle((-4, 0), 1.8, AXIS_H + 6, fc=C_WOOD, ec="k"))
 ax.add_patch(Rectangle((-15, 0), 10, 3, fc=C_ELEC, ec="k"))
 ax.text(-10, 4.5, "Jetson", ha="center", fontsize=8)
 ax.add_patch(Rectangle((bx0, 0), BOARD_T, BOARD_H, fc=C_BOARD, ec="k"))
-ax.add_patch(Polygon([(bx1, 0), (PLANK_X1, 0), (bx1, 18)], fc=C_WOOD, ec="k"))
+ax.add_patch(Polygon([(bx1, 0), (PLANK_X1, 0), (bx1, BRACE_H)], fc=C_WOOD, ec="k"))
 ax.add_patch(Rectangle((cam_box[0], cam_box[4]), 2.2, 3, fc=C_CAM, ec="k", zorder=3))
 draw_side(ax, PARTS)
 ax.add_patch(Circle((ball_x, ball_z), BALL_R_MM / 10, fc="white", ec="k", zorder=6))
@@ -418,7 +426,7 @@ ax.plot([-5, -2.2], [CAM_Y + 1, CAM_Y], color=C_CAM, lw=2)
 ax.text(-9, -6.5, "CSI 케이블", fontsize=6.5, color=C_CAM, ha="center")
 ax.add_patch(Rectangle((-14, 7), 6, 5, fc=C_ELEC, ec="k"))
 ax.text(-11, 13.5, "PCA9685 (ch0·ch1)\n+ 서보 5V 모듈", ha="center", fontsize=7)
-ax.plot([-8, 6, PI_BOX[0] + 1.2, PI_BOX[0] + 1.2], [9.5, 13.5, 13.5, PCA2_BOX[3]], color=C_PWR, lw=1.4, ls="--")
+ax.plot([-8, 6, PI_BOX[0] + 1.2, PI_BOX[0] + 1.2], [9.5, PWR_Y, PWR_Y, PCA2_BOX[3]], color=C_PWR, lw=1.4, ls="--")
 ax.text(40, 15.5, "서보 전원 5V·GND 2 가닥 (차단 스위치 경유, 약 1 m) → 판 아래 홈 → PCA9685 #2 V+", fontsize=7,
         color=C_PWR, ha="center")
 ax.plot([D_BOARD - 1, PI_BOX[0] - 0.8, PCA2_BOX[0]], [0, 0, 7.0], color=C_EXT, lw=1.6)
@@ -430,8 +438,8 @@ ax.add_patch(Rectangle((PI_BOX[0], PI_BOX[2]), PI_BOX[1] - PI_BOX[0], PI_BOX[3] 
 ax.text((PI_BOX[0] + PI_BOX[1]) / 2, PI_BOX[2] - 2, "Pi 3B\n(micro-USB\n5V 2.5A 별도)", fontsize=6.5, ha="center", va="top")
 ax.text(40, -26, "Jetson ↔ Pi: LAN 만 (실시간 통신 없음)", fontsize=7, color=C_ELEC, ha="center")
 ax.add_patch(Rectangle((bx0, -BOARD_W / 2), BOARD_T, BOARD_W, fc=C_BOARD, ec="k"))
-for yb in (-BOARD_W / 2 + 4, BOARD_W / 2 - 4):
-    ax.plot([bx1, PLANK_X1], [yb, yb], color=C_WOOD, lw=4)
+for yb in (-BRACE_Y, BRACE_Y):
+    ax.add_patch(Rectangle((bx1, yb - BRACE_T / 2), PLANK_X1 - bx1, BRACE_T, fc=C_WOOD, ec="k", zorder=4))
 ax.plot([ball_x, ball_x], [-wa_h, wa_h], color=C_TARGET, ls="--", lw=1.2)
 draw_top(ax, PARTS)
 ax.add_patch(Circle((ball_x, ball_y), BALL_R_MM / 10, fc="white", ec="k", zorder=6))
