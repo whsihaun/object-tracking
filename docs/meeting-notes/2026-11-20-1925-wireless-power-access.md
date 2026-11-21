@@ -1,7 +1,7 @@
 # 회의록: 보드 전원 · 무선 접속 (집 Wi-Fi · 폰 핫스팟 + Tailscale, 잠정)
 
-**Date**: 2026-11-20 · **세션**: [19:25]–[19:55] · **Status**: Draft
-**작성**: 에이전트 (Claude Code · claude-opus-5-5, 세션 종료 시 작성) · **검토**: <학생 이름> [HH:MM]
+**Date**: 2026-11-20 · **세션**: [19:25]–[19:55] · **Status**: 검토 완료
+**작성**: 에이전트 (Claude Code · claude-opus-5-5, 세션 종료 시 작성) · **검토**: 조시현 — 학생이 11-22 05:42 에 「다 검토하긴 함」 이라고 알림 (검토한 시각은 기록 없음)
 **직전 회의록**: `docs/meeting-notes/2026-11-18-2219-hand-vs-mover-training.md`
 
 > **시각 출처**: 프롬프트 시각은 Claude Code 대화 기록 (`~/.claude/projects/-home-sihaun-jetson-object-tracking/94c60c79-….jsonl`) 의
