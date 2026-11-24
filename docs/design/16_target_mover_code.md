@@ -118,7 +118,9 @@ q2(t) = c2 + A2 · cos(2π t / T2)        t = k × 0.02 s  (k = 틱 번호)
 | `mover/run_mover.py` | 루프 · 로그 · 동기 LED · 종료 처리 |
 | `tests/test_mover.py` | 9 절 |
 
-- PCA9685 라이브러리 선택은 **미결 (학생)**. 어느 것이든 펄스 폭 (µs 또는 12 비트 값) 을 직접 쓰는 저수준 API 를 씀. `adafruit_servokit` 의 각도 API 는 자체 각도 → 펄스 매핑이 있어 변환이 두 곳이 되므로 쓰지 않음
+- **현재 구현 (2026-11-25)**: 학생이 쓴 한 파일 `mover/target_mover.py` (`adafruit_servokit`, 동기 LED · 로그 없음) + 시험 `tests/test_mover.py` (`python3 tests/test_mover.py`). 위 표는 로그 · LED 를 넣을 때의 목표 구조임
+  - 한계는 `hw.limits` 에서 읽음. `--direction-checked` 없이는 첫 실행 한계 (서보 80°~100°, 30 °/s) 라 `sweep_first` 만 돎. 한계 밖 무늬는 시작 전에 거부, 실행 중 잘림은 경고 + 개수. Raspberry Pi 가 아니면 실행 거부 (오린의 0x40 = 레이저 PCA9685)
+  - ServoKit 의 펄스 범위를 `MOVER_PULSE_US` (500~2500 µs) 로 맞춰 각도 → 펄스 변환이 2 절 가정과 같음. 레이저 쪽 `hw/servo_map.py` 를 만들 때 변환이 두 곳이 되지 않게 다시 봄
 - 12 비트 반올림 뒤 **실제로 보낸 값**을 로그에 남김 (50 Hz 에서 한 단계 4.88 µs ≈ 0.44°)
 - Pi 는 venv, `sudo` 없이 `i2c` · `gpio` 그룹으로 실행 (§3-4). PCA9685 #2 = I2C 버스 1, 0x40, ch0 어깨 · ch1 팔꿈치 (`02` 11-07 02:18)
 
@@ -199,7 +201,7 @@ q2(t) = c2 + A2 · cos(2π t / T2)        t = k × 0.02 s  (k = 틱 번호)
 ## 11. 코드 전에 정할 것
 
 1. ~~표적기 한계~~ → `hw/limits.py` `MOVER_*` 에 반영함 (학생 승인 2026-11-25 01:30). 레이저 pan · tilt 한계는 handoff 9 번
-2. PCA9685 라이브러리 (학생)
+2. PCA9685 라이브러리 → 현재 코드는 `adafruit_servokit` (학생 작성 2026-11-25). 로그에 실제 펄스를 남길 때 다시 봄
 3. 동기 LED 핀 · 저항 확정 (표적기 배선도, handoff 5 번)
 4. 예측기 평가를 손 녹화 재생으로 할지 (학생)
 5. `04` 3 절 궤적 표 · `02` 11-07 「궤적 파일」 권고를 이 문서 방식으로 바꿀지 (학생 승인)
