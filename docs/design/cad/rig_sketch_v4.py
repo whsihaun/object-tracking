@@ -340,7 +340,8 @@ print(f"mm/px at ball plane {mpp_n:.2f} .. {mpp_w:.2f}; servo step {step_mm:.1f}
 print(f"workspace {AREA:.0f} cm2")
 
 # ---------------- drawing helpers ----------------
-C_WOOD, C_BOARD, C_CAM, C_LASER = "#d8b98a", "#3b3b3b", "#12a39a", "#d62828"
+C_WOOD, C_BOARD, C_CAM, C_LASER = "#d8b98a", "#f2f2f2", "#12a39a", "#d62828"   # board: matte white (2026-11-25)
+C_BALL = "#f28c28"                                                            # orange ball (2026-11-25)
 C_ELEC, C_TARGET, C_SERVO, C_TAB = "#3a9d5d", "#f2a541", "#1f5fd6", "#9db8ee"
 C_ARM_STICK, C_HUB = "#c9a46a", "#e8e8e8"
 C_EXT, C_STOP, C_REACH, C_PWR = "#8e44ad", "#ffe9a8", "#7fd1ae", "#b9770e"
@@ -411,7 +412,7 @@ def draw_front_mm(ax, scale=1.0, origin=(0.0, 0.0), zbase=5):
                                    (h[1] - h[0]) * scale, (z[1] - z[0]) * scale,
                                    fc="none", ec=C_SERVO, lw=1.6, ls="--", zorder=zbase + 2))
     ax.add_patch(Circle((origin[0] + BALL_HZ_MM[0] * scale, origin[1] + BALL_HZ_MM[1] * scale),
-                        BALL_R_MM * scale, fc="white", ec="k", zorder=zbase + 1))
+                        BALL_R_MM * scale, fc=C_BALL, ec="k", zorder=zbase + 1))
 
 
 fig = plt.figure(figsize=(25, 22.5))
@@ -444,7 +445,7 @@ for _k in ("JET", "BBJ", "S1", "YWJ", "TBJ", "PCA1"):
 box3d(ax3, *cam_box, C_CAM, 0.9, 4)
 for i, (n, b, c) in enumerate(sorted(PARTS, key=lambda p: -p[1][0])):
     box3d(ax3, *b, c, 0.95, 5 + i)
-ax3.scatter([ball_x], [ball_y], [ball_z], s=140, color="white", edgecolor="k", zorder=40)
+ax3.scatter([ball_x], [ball_y], [ball_z], s=140, color=C_BALL, edgecolor="k", zorder=40)
 ax3.plot([1.5, ball_x], [LASER_Y, ball_y], [AXIS_H, ball_z], color=C_LASER, lw=1, ls="--", zorder=41)
 for _k in ("BBP", "YWP", "TBP", "PI", "PCA2"):
     box3d(ax3, *LAYOUT[_k], ELEC_COLOR[_k], 0.9, 1)
@@ -472,7 +473,7 @@ ax.add_patch(Rectangle((bx0, 0), BOARD_T, BOARD_H, fc=C_BOARD, ec="k"))
 ax.add_patch(Polygon([(bx1, 0), (PLANK_X1, 0), (bx1, BRACE_H)], fc=C_WOOD, ec="k"))
 ax.add_patch(Rectangle((cam_box[0], cam_box[4]), 2.2, 3, fc=C_CAM, ec="k", zorder=3))
 draw_side(ax, PARTS)
-ax.add_patch(Circle((ball_x, ball_z), BALL_R_MM / 10, fc="white", ec="k", zorder=6))
+ax.add_patch(Circle((ball_x, ball_z), BALL_R_MM / 10, fc=C_BALL, ec="k", zorder=6))
 ax.plot([ball_x, ball_x], [wa_z0, wa_z1], color=C_TARGET, ls="--", lw=1.2)
 for fov, ls in ((FOV_N, "-"), (FOV_W, "--")):
     hv = math.tan(math.radians(fov[1] / 2))
@@ -553,7 +554,7 @@ for yb in (-BRACE_Y, BRACE_Y):
     ax.add_patch(Rectangle((bx1, yb - BRACE_T / 2), PLANK_X1 - bx1, BRACE_T, fc=C_WOOD, ec="k", zorder=4))
 ax.plot([ball_x, ball_x], [-wa_h, wa_h], color=C_TARGET, ls="--", lw=1.2)
 draw_top(ax, PARTS)
-ax.add_patch(Circle((ball_x, ball_y), BALL_R_MM / 10, fc="white", ec="k", zorder=6))
+ax.add_patch(Circle((ball_x, ball_y), BALL_R_MM / 10, fc=C_BALL, ec="k", zorder=6))
 for fov, ls in ((FOV_N, "-"), (FOV_W, "--")):
     hh = math.tan(math.radians(fov[0] / 2))
     for s in (1, -1):
@@ -643,11 +644,11 @@ ax.set_xlabel("가로 (mm, 어깨 축 기준)"); ax.set_ylabel("높이 (mm, 어�
 ax = fig.add_subplot(sub[0, 1])
 ax.set_title("⑤-b 옆 단면 (적층), mm\n판 → 공 중심 " f"{D_BALL:.0f}", fontsize=11)
 ax.add_patch(Rectangle((-18, -30), 18, 230, fc=C_BOARD, ec="k"))
-ax.text(-9, 185, "판", color="white", ha="center", fontsize=8)
+ax.text(-9, 185, "판", color="k", ha="center", fontsize=8)
 for n, d, h, z, k in ARM_PARTS:
     ax.add_patch(Rectangle((d[0], z[0]), d[1] - d[0], z[1] - z[0], fc=KIND_COLOR[k], ec="k", lw=0.6,
                            zorder=4 if k != "tab" else 3))
-ax.add_patch(Circle((D_BALL, BALL_HZ_MM[1]), BALL_R_MM, fc="white", ec="k", zorder=5))
+ax.add_patch(Circle((D_BALL, BALL_HZ_MM[1]), BALL_R_MM, fc=C_BALL, ec="k", zorder=5))
 ax.plot([D_STICK2[1], D_BALL], [L1_MM, L1_MM], color="#7a5a20", lw=1.5, zorder=6)
 servo_tag(ax, ((D_SH_BODY[0] + D_SH_BODY[1]) / 2, 0), "어깨", (60, -18), fs=7)
 servo_tag(ax, ((D_EL_BODY[0] + D_EL_BODY[1]) / 2, L1_MM - 8), "팔꿈치", (30, 105), fs=7)
@@ -779,7 +780,7 @@ notes = (
     f"처짐 계산은 자작나무 E = 10 GPa · 끝 질량 {M_TIP:.0f} g 가정\n"
     "• Pi: Raspberry Pi 3B (학생 11-08). PCA9685 #2 는 Pi I2C 버스 1 (핀 1 3.3V · 3 SDA · 5 SCL · 6 GND, 0x40), V+ 는 표적기 쪽 YwRobot. 동기 LED = 핀 11 (GPIO17) · 핀 9 GND (추천, 표적기 배선도에서 확정)\n"
     "• 서보 전원: 쪽마다 9V 1A + YwRobot (오래 쓸 때 약 500 mA 권장). 표적기 첫 구동 때 PCA9685 #2 V+ ≥ 4.8 V 인지 측정, 모자라면 표적기 쪽만 「5V 3A 스텝다운」 (학교 목록)\n"
-    "• 표적기 명령 로그는 평가 전용 · 막대 · 서보 · 블록은 무광 검정 · 레이저는 판 위 끝 − 5 아래, 판이 빛을 막음 · 동기 LED 영역은 레이저 검출에서 가림"
+    "• 표적기 명령 로그는 평가 전용 · 주황 공 · 흰 판, 막대 · 서보 · 블록은 칠하지 않음 (학생 11-25) · 레이저는 판 위 끝 − 5 아래, 판이 빛을 막음 · 동기 LED 영역은 레이저 검출에서 가림"
 )
 fig.text(0.5, 0.004, notes, ha="center", va="bottom", fontsize=9.5,
          bbox=dict(fc="#fffbe6", ec="#c9a227", boxstyle="round,pad=0.6"))
