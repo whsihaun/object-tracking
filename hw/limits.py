@@ -4,7 +4,9 @@ Changing any value here needs an approved plan and a `rules:` or `hw:` commit
 that says which value moved from what to what. Keep the mechanical stops
 slightly outside these software limits so the software limit is hit first.
 
-The values below are placeholders. Measure your own rig and replace them.
+The generic SERVO_* / MOTOR_* values are still starter placeholders (laser
+pan / tilt limits replace them in handoff step 9). The MOVER_* values are rig
+assumptions with their source next to each; re-check them once the rig is measured.
 """
 
 # Servo / motor command limits (fill in from your rig, with the source of each number)
@@ -14,6 +16,29 @@ MOTOR_MAX_DUTY = 0.6    # fraction of full PWM duty for first runs; raise only a
 
 # Seconds a command may sit at a limit before the output returns to neutral (stall guard)
 STALL_TIMEOUT_S = 2.0
+
+# --- Target mover (Raspberry Pi 3B + PCA9685 #2, MG90S x 2) --------------------------------------
+# Joint convention (docs/design/04_target_mover.md section 3, seen from the camera):
+#   q1 = shoulder angle from horizontal; servo centre 90 deg = stick 1 vertical
+#   q2 = elbow angle relative to stick 1; servo centre -90 deg (horn option B)
+#   servo angle = q1 (shoulder), q2 + 180 (elbow); direction sign is checked on the first drive
+# Source: FK grid search (1 deg) over the assumed rig of cad/rig_sketch_v4.py (L1 = L2 = 140 mm,
+# shoulder axis 30 mm above the board bottom edge centre). Every (q1, q2) inside this box keeps the
+# ball inside MOVER_BALL_AREA_MM and at least MOVER_BALL_MIN_R_MM from the shoulder, so each joint
+# can be clamped on its own. Approved by the student 2026-11-25 01:30 (replaces the 04 proposal
+# q1 20..160 / q2 -165..-15, whose corners put the ball off the board or into the shoulder block).
+MOVER_Q1_DEG = (70.0, 155.0)              # servo 70..155; wooden wedges just outside (~65 / ~160)
+MOVER_Q2_DEG = (-110.0, -20.0)            # servo 70..160; servo internal stops (0 / 180) are the hard stop
+MOVER_Q1_FIRST_RUN_DEG = (80.0, 100.0)    # section 3-3: narrow range and low speed for the first drive
+MOVER_Q2_FIRST_RUN_DEG = (-100.0, -80.0)
+MOVER_MAX_SPEED_DEG_S = 120.0             # until system identification (09 stage 2), then 70-80 % of measured
+MOVER_FIRST_RUN_MAX_SPEED_DEG_S = 30.0
+MOVER_PULSE_US = (500.0, 2500.0)          # MG90S 0..180 deg assumed (03); second guard after the angle clamp
+MOVER_PATTERN_MARGIN_DEG = 2.0            # a sweep's extremes stay this far inside the joint limits
+# Ball position bounds used by the checks above (h, z in mm, origin = board bottom edge centre,
+# h positive to the camera's right): work area 50 x 35 cm minus a 20 mm edge (rig_sketch_v4 al_*).
+MOVER_BALL_AREA_MM = ((-230.0, 230.0), (70.0, 380.0))
+MOVER_BALL_MIN_R_MM = 80.0                # keep the ball clear of the shoulder block (rig_sketch_v4 R_MIN)
 
 
 def clamp(value, low, high, name="command"):
