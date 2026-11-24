@@ -25,7 +25,7 @@ STALL_TIMEOUT_S = 2.0
 # Source: FK grid search (1 deg) over the assumed rig of cad/rig_sketch_v4.py (L1 = L2 = 140 mm,
 # shoulder axis 30 mm above the board bottom edge centre). Every (q1, q2) inside this box keeps the
 # ball inside MOVER_BALL_AREA_MM and at least MOVER_BALL_MIN_R_MM from the shoulder, so each joint
-# can be clamped on its own. Approved by the student 2026-11-25 01:30 (replaces the 04 proposal
+# can be clamped on its own. Approved by the student 2026-11-25 01:28 (replaces the 04 proposal
 # q1 20..160 / q2 -165..-15, whose corners put the ball off the board or into the shoulder block).
 MOVER_Q1_DEG = (70.0, 155.0)              # servo 70..155; wooden wedges just outside (~65 / ~160)
 MOVER_Q2_DEG = (-110.0, -20.0)            # servo 70..160; servo internal stops (0 / 180) are the hard stop
