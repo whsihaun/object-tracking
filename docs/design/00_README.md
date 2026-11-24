@@ -33,6 +33,7 @@
 | `12_open_items_and_next_steps.md` | 마스터 확인이 필요한 것, 권장 첫 작업 순서 | 매 세션 시작 |
 | `13_design_discussion_log.md` | 설계 논의의 프롬프트 원문 기록과 논의 흐름 | 회고·AI 사용 기록 |
 | `14_full_conversation_transcript.md` | 마스터 메시지와 에이전트 답변 **전체 원문** (Discord) | 근거를 원문으로 확인할 때 |
+| `16_target_mover_code.md` | 표적기 (Pi 3B) 코드의 한계 · 왕복 무늬 · 루프 시간 · 로그 · 시험 · 오린 쪽과의 경계 | 표적기 코드 작성 전 |
 | `images/` | 리그 스케치, 팔 CAD 도면, 소프트웨어 구조도, 배선도 | |
 | `cad/` | 그림 생성 스크립트, 표적기 팔 STEP/STL | |
 | `templates/` | AGENTS §0·§8 초안, handoff 초안, AI 사용 기록 한 줄 초안 | 저장소 착수 때 |
