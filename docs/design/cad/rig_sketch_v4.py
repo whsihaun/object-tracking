@@ -521,7 +521,7 @@ changes = [
                    "(서보선이 짧고 카메라 시야 아래). 받침 아래 배선 구멍 Ø10 (제안)"),
     ("레이저 구동", "2N7000 + 100 kΩ, arm 감지 핀 31 + 1 kΩ · 100 kΩ (회로도 v1.1). arm 스위치 S1 의 종류는 확인 중"),
     ("동기 LED", f"판 위 오른쪽 → 판 아래 여백, 가운데에서 오른쪽 {LED_H:.0f} cm (보강재 안쪽, 작업 영역 밖). "
-               "판에 작은 구멍 → LED 다리 → 점퍼 1 개로 Pi 브레드보드 (330 Ω). 시각 맞춤 A + B (학생 11-22)"),
+               "판에 작은 구멍 → LED 다리 → 점퍼 1 개로 Pi 브레드보드 (220 Ω). 시각 맞춤 A + B (학생 11-22)"),
     ("크기", f"브레드보드 {BB_L}×{BB_W}, T형 보드 {TB_L}×{TB_W}, YwRobot {YW_W}×{YW_L}, 리본 {RIBBON_LEN:.0f}, "
            f"서보선 {SERVO_LEAD:.0f}, 점퍼 {JUMPER_LEN:.0f} cm 는 흔한 제품 치수 가정 → 실측"),
     ("모터 = 파랑", "MG90S 4 개: pan · tilt (Jetson 의 PCA9685 #1), 어깨 · 팔꿈치 (Pi 의 PCA9685 #2). 실제 크기, 가려진 부분은 점선"),
@@ -734,7 +734,7 @@ _bpx = (BBP_BOX[0] + BBP_BOX[1]) / 2
 label(ax, "PI", "Raspberry\nPi 3B", "white", fs=8, fontweight="bold")
 label(ax, "TBP", "T형 보드\n(인쇄 = Pi 핀)", "white", fs=6.8)
 label(ax, "YWP", "YwRobot\nON/OFF", "white", fs=6.8)
-ax.text(_bpx, 2.6, "330 Ω", ha="center", va="center", fontsize=6.8, zorder=9)
+ax.text(_bpx, 2.6, "220 Ω", ha="center", va="center", fontsize=6.8, zorder=9)
 label(ax, "PCA2", "PCA9685\n#2", "white", fs=6.5)
 _hole_y = -(SH_H + CABLE_HOLE_MM[0] / 10)
 run(ax, [(PI_BOX[0] + 0.3, (PI_BOX[2] + PI_BOX[3]) / 2), (_bpx, (PI_BOX[2] + PI_BOX[3]) / 2), (_bpx, TBP_BOX[3])], C_RIB, lw=4, z=6)

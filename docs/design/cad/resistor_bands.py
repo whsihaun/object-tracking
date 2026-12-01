@@ -1,7 +1,8 @@
 """Resistor color-band chart for the resistors the student has to buy.
 
 Values follow the Jetson-side circuit v1.1 (jetson_circuit.py CFG: R1, R2 = 100 k, R3 = 1 k) and the
-mover-side sync LED (A, student decision 2026-11-22 04:42: 330 Ohm). Each band set is decoded back to
+mover-side sync LED (A, student decision 2026-11-22 04:42; 220 Ohm held, student decision 2026-12-01 18:18,
+replacing the 330 Ohm first chosen). Each band set is decoded back to
 a value and checked; a corrupted band set must fail the check (positive control), otherwise exit 1.
 
 Run: python3 docs/design/cad/resistor_bands.py -> docs/design/images/resistor_bands.png
@@ -42,8 +43,8 @@ RESISTORS = [
          b4=["brown", "black", "yellow", "gold"], b5=["brown", "black", "black", "orange", "brown"]),
     dict(value=1e3, count=1, side="젯슨 쪽", use="R3 arm 스위치 → 핀 31 직렬",
          b4=["brown", "black", "red", "gold"], b5=["brown", "black", "black", "brown", "brown"]),
-    dict(value=330, count=1, side="표적기 (Pi) 쪽", use="동기 LED 전류 제한 (A안)",
-         b4=["orange", "orange", "brown", "gold"], b5=["orange", "orange", "black", "black", "brown"]),
+    dict(value=220, count=1, side="표적기 (Pi) 쪽", use="동기 LED 전류 제한 (A안, 보유)",
+         b4=["red", "red", "brown", "gold"], b5=["red", "red", "black", "black", "brown"]),
 ]
 
 
