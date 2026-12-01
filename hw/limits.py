@@ -4,9 +4,10 @@ Changing any value here needs an approved plan and a `rules:` or `hw:` commit
 that says which value moved from what to what. Keep the mechanical stops
 slightly outside these software limits so the software limit is hit first.
 
-The generic SERVO_* / MOTOR_* values are still starter placeholders (laser
-pan / tilt limits replace them in handoff step 9). The MOVER_* values are rig
-assumptions with their source next to each; re-check them once the rig is measured.
+The generic SERVO_* / MOTOR_* values are still starter placeholders. The LASER_*
+limits are None until the laser rig is measured: src/safety.py keeps the laser OFF
+while any of them is None. The MOVER_* values are rig assumptions with their source
+next to each; re-check them once the rig is measured.
 """
 
 # Servo / motor command limits (fill in from your rig, with the source of each number)
@@ -16,6 +17,18 @@ MOTOR_MAX_DUTY = 0.6    # fraction of full PWM duty for first runs; raise only a
 
 # Seconds a command may sit at a limit before the output returns to neutral (stall guard)
 STALL_TIMEOUT_S = 2.0
+
+# --- Laser pan / tilt and the laser safety gate (Jetson, src/safety.py) ----------------------------
+# No source yet: the laser rig is not built or measured. None keeps the laser OFF (reason
+# "limits_unset"); replace each with a measured value and its source (approved plan + hw: commit).
+LASER_PAN_DEG = None        # (min, max) laser pan command [deg]; angle frame in docs/frames.md (D2, open)
+LASER_TILT_DEG = None       # (min, max) [deg]; the max must keep the beam below eye level (08 section 1)
+LASER_WORK_AREA_MM = None   # polygon ((x, y), ...) [mm] on the board, inside the backboard edge (08 section 2)
+# Safety gate thresholds: agent assumptions, not measured (plan approved by the student 2026-12-01).
+SAFETY_CONFIRM_FRAMES = 5           # consecutive target detections before the laser may turn on
+SAFETY_POS_STD_MAX_MM = 10.0        # target position std above this = tracking not stable (ball radius 20 mm)
+SAFETY_OCCLUSION_TIMEOUT_S = 0.2    # no target detection for longer than this -> OFF (12 frames at 60 Hz)
+SAFETY_WATCHDOG_S = 0.05            # control loop not updated for longer -> OFF and latch (5 ticks at 100 Hz)
 
 # --- Target mover (Raspberry Pi 3B + PCA9685 #2, MG90S x 2) --------------------------------------
 # Joint convention (docs/design/04_target_mover.md section 3, seen from the camera):
