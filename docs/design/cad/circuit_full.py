@@ -3,7 +3,7 @@
 
 Jetson side: Orin + camera + T-board on the main breadboard, whose rails are fed by a laser-only YwRobot
   (its power button is the arm switch: one rail 5 V for the laser, one rail 3.3 V for the arm sense on pin 31),
-  servo YwRobot on a small breadboard, PCA9685 #1 (ch0 pan, ch1 tilt, ch15 -> 2N2222 laser switch).
+  servo YwRobot on a small breadboard, PCA9685 #1 (ch0 pan, ch1 tilt, ch15 -> MPS2222A laser switch).
 Mover side: Pi 3B + T-board + breadboard (YwRobot) + PCA9685 #2 (ch0 shoulder, ch1 elbow) + sync LED.
 
 Basis: docs/parts-list.md (2026-12-01). Student requests 2026-12-01: build without buying the DPDT switch and
@@ -13,7 +13,7 @@ a white gap is not a connection.
 
 The WIRES lists are both the drawing and the netlist the checks run on, so the two cannot drift apart.
 Checks: header pins, one supply per net, one ground net per side, the intended connections, level-shifter
-conditions on pin 31 (with and without the bleeder), 2N2222 base drive, LED current, every electrical row of
+conditions on pin 31 (with and without the bleeder), MPS2222A base drive, LED current, every electrical row of
 docs/parts-list.md drawn with its quantity, every drawn terminal wired or listed as unused.
 Positive controls must fail the checks, otherwise exit 1.
 
@@ -44,20 +44,20 @@ PARTS_LIST = HERE.parents[1] / "parts-list.md"
 CFG = dict(
     # Jetson 40-pin header, BOARD numbers (pins 1 / 3 / 5 / 6 from 03 section 2, pin 31 = student 2026-11-21)
     j_pin_pca_vcc=1, j_pin_sda=3, j_pin_scl=5, j_pin_pca_gnd=6, j_pin_rail_gnd=30, j_pin_arm=31,
-    # laser switch: PCA9685 #1 ch15 -> R1 -> 2N2222 base, R2 base pull-down
+    # laser switch: PCA9685 #1 ch15 -> R1 -> MPS2222A base, R2 base pull-down
     pca_ch_laser=15, r1_base=1e3, r2_base_pd=39e3,
     # arm sense: laser YwRobot 3.3 V rail -> R3 -> pin 31; R5 = 39 k + 30 k to GND; bleeder R4 = 1 k || 1 k on the rail
     r3_arm_series=1e3, r4_bleed=(1e3, 1e3), r5_arm_pd=(39e3, 30e3),
     # Pi 40-pin header (sync LED pins 11 / 9 = agent proposal 2026-11-22, not decided)
     p_pin_pca_vcc=1, p_pin_sda=3, p_pin_scl=5, p_pin_pca_gnd=6, p_pin_led=11, p_pin_led_gnd=9,
-    r_led=(330.0, 1000.0),     # resistor range still open (parts-resistors section 4)
+    r_led=(220.0,),            # held, bands red-red-brown-gold read by the student, not measured (student 2026-12-01 18:18)
 )
 
 V33 = jc.V33
 R_TXB_MAX = jc.R_TXB      # TXB0108 4 kOhm series, 4.5 kOhm incl. variation (v1.1 basis)
 R_TXB_NOM = 4.0e3
 R_TXB_MIN = 3.5e3         # assumption: 4 kOhm - 0.5 kOhm; the smallest value is the strongest hold, the worst case
-# onsemi P2N2222A datasheet Rev. 7 (Jan 2013), read 2026-12-01
+# onsemi MPS2222/D Rev. 3 (Mar 2007), MPS2222A rows, read 2026-12-01 (same four values as P2N2222A Rev. 7 used before)
 HFE_MIN = 50              # hFE min at IC 150 mA, VCE 1 V (the lowest-VCE row; 75 at 10 mA but VCE 10 V)
 VBE_PESSIMISTIC = 1.2     # VBE(sat) max at IC 150 mA / IB 15 mA, used as a pessimistic VBE at 40 mA
 VCE_SAT_MAX = 0.3         # VCE(sat) max at IC 150 mA / IB 15 mA
@@ -162,7 +162,7 @@ def check_values(c):
     assert v["arm_lo_min"] <= jc.VIL_FRAC * V33, f"arm OFF pin 31 {v['arm_lo_min']:.2f} V above VIL"
     assert v["i_b"] >= v["i_b_need"], f"base {v['i_b'] * 1e3:.2f} mA below {v['i_b_need'] * 1e3:.2f} mA"
     assert v["i_src"] <= I_PCA_SRC_MAX, f"PCA9685 source {v['i_src'] * 1e3:.2f} mA above rating"
-    assert v["p_q"] <= PD_MAX, "2N2222 dissipation above rating"
+    assert v["p_q"] <= PD_MAX, "MPS2222A dissipation above rating"
     for ma in v["led_ma"]:
         assert I_LED_MIN * 1e3 <= ma <= I_PI_PIN_MAX * 1e3, f"LED {ma:.1f} mA outside {I_LED_MIN * 1e3:.0f}..16 mA"
     assert v["yw_l_ma"] < YW_OUT_MAX * 1e3, "laser YwRobot load above its output"
@@ -178,7 +178,7 @@ PARTS = {
     "J7": ("jetson", "YwRobot 545043 (서보)", True), "J8": ("jetson", "작은 브레드보드", True),
     "J9": ("jetson", "9 V 1 A 어댑터 (레이저 · arm)", True), "J10": ("jetson", "YwRobot 545043 (레이저 · arm)", True),
     "J11": ("jetson", "PCA9685 #1", False), "J12": ("jetson", "MG90S pan", True), "J13": ("jetson", "MG90S tilt", True),
-    "J14": ("jetson", "레이저 모듈", False), "Q1": ("jetson", "2N2222", True),
+    "J14": ("jetson", "레이저 모듈", False), "Q1": ("jetson", "MPS2222A", True),
     "R1": ("jetson", "1 kΩ", True), "R2": ("jetson", "39 kΩ", True), "R3": ("jetson", "1 kΩ", True),
     "R4a": ("jetson", "1 kΩ", True), "R4b": ("jetson", "1 kΩ", True),
     "R5a": ("jetson", "39 kΩ", True), "R5b": ("jetson", "30 kΩ", True),
@@ -186,7 +186,7 @@ PARTS = {
     "P3": ("mover", "풀사이즈 브레드보드", True), "P4": ("mover", "9 V 1 A 어댑터", True),
     "P5": ("mover", "YwRobot 545043", True), "P6": ("mover", "PCA9685 #2", False),
     "P7": ("mover", "MG90S 어깨", True), "P8": ("mover", "MG90S 팔꿈치", True),
-    "P9": ("mover", "빨간 LED (다리 2 개)", True), "P10": ("mover", "LED 저항 330 Ω ~ 1 kΩ", False),
+    "P9": ("mover", "빨간 LED (다리 2 개)", True), "P10": ("mover", "LED 저항 220 Ω", True),
 }
 # parts-list.md row name -> groups of drawn ids (one group per counted unit). Rows not here must be NON_ELECTRICAL.
 PARTS_MAP = {
@@ -197,13 +197,13 @@ PARTS_MAP = {
     "PCA9685 #2": [("P6",)],
     "9 V 1 A 어댑터 + YwRobot 545043 브레드보드 전원 모듈": [("J6", "J7"), ("J9", "J10"), ("P4", "P5")],
     "레이저 모듈": [("J14",)],
-    "2N2222": [("Q1",)],
+    "MPS2222A": [("Q1",)],
     "1 kΩ 저항": [("R1",), ("R3",)],
     "1 kΩ 저항 2 개 병렬 (500 Ω)": [("R4a", "R4b")],
     "39 kΩ 저항": [("R2",)],
     "39 kΩ + 30 kΩ 직렬 (약 70 kΩ)": [("R5a", "R5b")],
     "동기 LED (다리 2 개)": [("P9",)],
-    "동기 LED 저항 330 Ω ~ 1 kΩ": [("P10",)],
+    "동기 LED 저항 220 Ω": [("P10",)],
     "T형 GPIO 확장 보드 + 리본 케이블": [("J4",), ("P2",)],
     "풀사이즈 브레드보드": [("J5",), ("P3",)],
     "작은 브레드보드": [("J8",)],
@@ -670,7 +670,7 @@ def draw_jetson(v):
     ax.set_ylim(-3.2, 26.7)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.text(0.3, 26.3, "젯슨 쪽 배선도 — 사는 부품 없는 안: arm = 레이저용 YwRobot 전원 버튼 · 레이저 = 2N2222 + PCA9685 #1 ch15 "
+    ax.text(0.3, 26.3, "젯슨 쪽 배선도 — 사는 부품 없는 안: arm = 레이저용 YwRobot 전원 버튼 · 레이저 = MPS2222A + PCA9685 #1 ch15 "
             "(학생 요청 2026-12-01, 부품 = docs/parts-list.md)", fontsize=14, fontweight="bold", va="center")
     legend_line(ax, 0.3, 25.55)
 
@@ -742,7 +742,7 @@ def draw_jetson(v):
 
     # laser switch (right part of J5)
     npn(ax, "Q1", (19.0, 6.8))
-    txt(ax, 18.35, 5.2, "Q1 2N2222 (NPN, TO-92)\n핀 순서는 제조사마다 다름\n→ 멀티미터로 B 찾기", fs=6.5, ha="right",
+    txt(ax, 18.35, 5.2, "Q1 MPS2222A (NPN, TO-92)\n핀 1 E · 2 B · 3 C (onsemi 기준)\n→ 꽂기 전 멀티미터로 확인", fs=6.5, ha="right",
         fontweight="bold")
     res(ax, "R1", (20.4, 6.8), (22.4, 6.8), "1 kΩ", (21.4, 7.12), ha="center")
     res(ax, "R2", (20.4, 6.8), (20.4, 4.0), "39 kΩ", (20.6, 5.4))
@@ -783,15 +783,15 @@ def draw_jetson(v):
 
     notes(ax, 0.3, [
         ("근거 (확인한 출처)",
-         "• onsemi P2N2222A Rev.7: hFE ≥ 50 (IC 150 mA · VCE 1 V),\n  VBE(sat) ≤ 1.2 V · VCE(sat) ≤ 0.3 V (150 mA · 15 mA),\n"
-         "  PD 625 mW, TO-92 핀 1 C · 2 B · 3 E (이 제조사)\n"
+         "• onsemi MPS2222A Rev.3: hFE ≥ 50 (IC 150 mA · VCE 1 V),\n  VBE(sat) ≤ 1.2 V · VCE(sat) ≤ 0.3 V (150 mA · 15 mA),\n"
+         "  PD 625 mW, TO-92 핀 1 E · 2 B · 3 C (이 제조사)\n"
          "• TI TXB0108 (v1.1 근거): 외부 풀 > 50 kΩ, 직렬 약 4 kΩ,\n  VIH ≥ 0.65 VCC · VIL ≤ 0.35 VCC, 구동 ≥ 2 mA\n"
          "• Adafruit PCA9685 안내: PWM 핀마다 220 Ω,\n  OE 를 보드가 LOW 로 당김 = 출력 켜짐\n"
          "• 설치된 Jetson.GPIO 핀 표: 31 = GPIO11 = BCM 6"),
         ("계산 (값은 측정 아님)",
          f"• 레이저 베이스 전류 ≥ {v['i_b'] * 1e3:.2f} mA (출력 3.0 V · VBE 1.2 V 비관값)\n"
          f"  필요 {v['i_b_need'] * 1e3:.2f} mA = 40 mA ÷ 50 × 1.5 → 여유 {v['i_b'] / v['i_b_need']:.2f} 배\n"
-         f"• 2N2222 손실 ≤ {v['p_q'] * 1e3:.0f} mW (40 mA × 0.3 V)\n"
+         f"• MPS2222A 손실 ≤ {v['p_q'] * 1e3:.0f} mW (40 mA × 0.3 V)\n"
          f"• arm ON: 핀 31 = {v['arm_hi']:.2f} V (≥ 2.15 V), 구동 {v['arm_drive'] * 1e3:.1f} mA\n"
          f"• arm OFF: 핀 31 = {v['arm_lo_min']:.2f} V (≤ 1.15 V, 시프터 3.5 kΩ)\n"
          f"  방전 저항이 없으면 {v['arm_lo_nobleed']:.2f} V → arm 으로 잘못 읽음\n"
@@ -809,7 +809,7 @@ def draw_jetson(v):
         ("번호 ↔ 부품 목록",
          "J1 오린 (목록 밖) · J2 카메라 · J3 CSI 케이블\nJ4 T형 보드 + 리본 · J5 풀사이즈 브레드보드\n"
          "J6 + J7 9 V 어댑터 + YwRobot (서보)\nJ8 작은 브레드보드\nJ9 + J10 9 V 어댑터 + YwRobot (레이저 · arm)\n"
-         "J11 PCA9685 #1 · J12 · J13 MG90S\nJ14 레이저 · Q1 2N2222\nR1 · R3 1 kΩ · R4a/b 1 kΩ ‖ 1 kΩ\nR2 39 kΩ · R5a/b 39 kΩ + 30 kΩ"),
+         "J11 PCA9685 #1 · J12 · J13 MG90S\nJ14 레이저 · Q1 MPS2222A\nR1 · R3 1 kΩ · R4a/b 1 kΩ ‖ 1 kΩ\nR2 39 kΩ · R5a/b 39 kΩ + 30 kΩ"),
     ], (0.4, 9.6, 19.2, 28.6, 37.6))
     return fig
 
@@ -856,7 +856,7 @@ def draw_mover(v):
             ha="center", va="top", color=GRAY, zorder=3)
     txt(ax, 8.6, 14.85, "P2 40 핀 리본 (빨간 줄 = 1 번 핀 쪽, 꽂기 전 확인)", fs=7, fontweight="bold", color="#666666")
 
-    res(ax, "P10", (13.0, 5.6), (13.0, 3.3), "330 Ω ~ 1 kΩ (미결)", (13.25, 4.45))
+    res(ax, "P10", (13.0, 5.6), (13.0, 3.3), "220 Ω (띠 색)", (13.25, 4.45))
     part_box(ax, "P9", 11.6, -1.2, 5.6, 2.6, "", fc="#fdecec", ec=RED)
     txt(ax, 14.4, -0.55, "P9 빨간 LED (다리 2 개) — 판 오른쪽 아래\n카메라에 보이게, 점퍼선으로 연결", fs=6.8,
         ha="center", fontweight="bold")
@@ -887,10 +887,10 @@ def draw_mover(v):
          "• 이 배치를 설치된 Jetson.GPIO 의 BCM 열과\n  대조함 (같은 핀 = 같은 BCM 번호)\n"
          "• Adafruit PCA9685 안내 (v1.1 근거)"),
         ("계산 (측정 아님)",
-         f"• LED 330 Ω → {v['led_ma'][0]:.1f} mA, 1 kΩ → {v['led_ma'][1]:.1f} mA\n  (빨강 순방향 2.0 V 전형값)\n"
+         f"• LED 220 Ω → {v['led_ma'][0]:.1f} mA\n  (빨강 순방향 2.0 V 전형값)\n"
          "• 서보 2 개 정지 · 이동 전류는 YwRobot 700 mA 에\n  빠듯할 수 있음 → V+ ≥ 4.8 V 실측"),
         ("가정",
-         "• PCA9685 #2 = Adafruit 호환 배치\n• LED 핀 11 · 9, 저항값 미결 (330 Ω 밝음 · 1 kΩ 어두움)\n"
+         "• PCA9685 #2 = Adafruit 호환 배치\n• LED 핀 11 · 9, 저항 220 Ω 은 띠 색으로만 읽음\n"
          "• Pi 핀당 16 mA 이하 (흔히 인용되는 값)\n• T형 실크 = BCM 이름"),
         ("주의",
          "• 서보 전원은 P5 만, Pi 5 V 핀과 잇지 않음\n• V+ < 4.8 V 면 학교 「5V 3A 스텝다운」 으로 바꿈\n"
