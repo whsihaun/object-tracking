@@ -4,6 +4,7 @@
 |---|---|---|
 | `rig_sketch_v3.py` | 리그 배치 스케치 v3 — 등각 · 측면 · 평면 · 카메라 시점 · 표적기 정면 (⑤-a) · 옆 단면 적층 (⑤-b) → `images/rig_sketch_v3.png`. 도달 영역 · 막대 길이 검사 (assert) 포함 | `python3 docs/design/cad/rig_sketch_v3.py` |
 | `mover_horn_compare.py` | 팔꿈치 혼 A (일직선) vs B (90° 꺾음) 도달 영역 · 궤적 · 관절각 비교 → `images/mover_horn_compare.png` (약 1 분) | `python3 docs/design/cad/mover_horn_compare.py` |
+| `circuit_full.py` | 사는 부품 없는 안 (arm = 레이저용 YwRobot 버튼 · 레이저 = 2N2222 + PCA9685 #1 ch15) 의 전체 배선도, 쪽마다 한 장 → `images/circuit_full_jetson.png` · `images/circuit_full_mover.png`. 연결선 목록 = 넷리스트로 핀 · 전원 · GND · 레벨 시프터 · 베이스 전류 · LED 전류 검사 + `docs/parts-list.md` 행 대조 + 양성 대조 11 개 (2026-12-01) | `python3 docs/design/cad/circuit_full.py` |
 | `diagrams.py` | 소프트웨어 구조도 · 배선도 v2 → `images/system_architecture.png`, `images/wiring.png` | `python3 docs/design/cad/diagrams.py` |
 | `arm_cad.py` | 2링크 표적기 팔 CAD v1 (CadQuery) → 도면 PNG + STEP/STL. **참고용** — 실제는 막대 팔 (CAD 없음), MG90S 근사 치수 `SV_*` 를 v3 가 같이 씀 | `uv run --python 3.11 --with cadquery --with matplotlib python arm_cad.py` |
 | `bracket` · `link1` · `link2` · `ball_mount` `.step/.stl` | CAD v1 팔 부품 (4mm 기준, MG90S 치수 근사). 프린팅 · 판재 가공은 하지 않음 | — |
