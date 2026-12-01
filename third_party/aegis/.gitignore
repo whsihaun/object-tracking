@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Model weights (downloaded or trained; keep out of git)
+*.pt
+*.onnx
+*.engine
+models/*.pt
+models/*.onnx
+models/*.engine
+
+# Datasets & runs (M4)
+datasets/
+runs/
+
+# Local editor / preview config (machine-specific paths)
+.claude/
+
+# Internal session handover & project-management docs (tracked in the private
+# workspace repo, not the public aegis repo)
+HANDOVER.md
+STATUS.md
+log.md
+
+# OS
+.DS_Store

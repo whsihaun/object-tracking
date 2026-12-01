@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3 L27 7 L27 15 C27 22 22 27 16 29 C10 27 5 22 5 15 L5 7 Z' fill='%23111119' stroke='%237ee787' stroke-width='2'/><path d='M11 15 L15 19 L22 11' fill='none' stroke='%237ee787' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<meta name="theme-color" content="#0a0a0f">
+<title>AEGIS · A Computer-Vision Turret, From First Principles</title>
+<meta name="description" content="A CV-guided pan/tilt turret: detection, tracking, ballistic fire-control and a code-enforced safety gate, with the core algorithms hand-written from scratch and running live in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mikebertin.github.io/aegis/">
+<meta property="og:title" content="AEGIS · A Computer-Vision Turret, From First Principles">
+<meta property="og:description" content="Detection, tracking, ballistic fire-control and a code-enforced safety gate: the core algorithms hand-written from scratch and running live in your browser.">
+<meta property="og:image" content="https://mikebertin.github.io/aegis/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AEGIS · A Computer-Vision Turret, From First Principles">
+<meta name="twitter:description" content="Detection, tracking, ballistic fire-control and a code-enforced safety gate: core algorithms hand-written from scratch, running live.">
+<meta name="twitter:image" content="https://mikebertin.github.io/aegis/og.png">
+<style>
+  :root{
+    --bg:#0a0a0f; --panel:#13131c; --line:#23232f;
+    --ink:#e7e7ef; --muted:#8a8a9c;
+    --c1:#7cc4ff; --c2:#ffb454; --c3:#7ee787; --c4:#b48cff;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+  }
+  html,body{margin:0}
+  body{
+    background:radial-gradient(1100px 700px at 50% -10%,#16161f,#0a0a0f 60%);
+    color:var(--ink);min-height:100vh;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:64px 28px 48px}
+  header{margin-bottom:40px}
+  .badge{font-family:var(--mono);font-size:12px;letter-spacing:3px;color:var(--muted);text-transform:uppercase}
+  h1{font-size:46px;margin:10px 0 12px;letter-spacing:-.5px;line-height:1.05;
+     background:linear-gradient(90deg,var(--c1),var(--c2) 38%,var(--c3) 66%,var(--c4));
+     -webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{color:var(--muted);font-size:15.5px;line-height:1.6;max-width:700px;margin:0}
+  .lede b{color:var(--ink);font-weight:600}
+
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:36px}
+  @media (max-width:760px){.grid{grid-template-columns:1fr;max-width:440px;margin-inline:auto}}
+
+  a.card{
+    text-decoration:none;color:inherit;background:var(--panel);border:1px solid var(--line);
+    border-radius:16px;overflow:hidden;display:flex;flex-direction:column;
+    transition:transform .15s, border-color .15s, box-shadow .15s;
+  }
+  a.card:hover{transform:translateY(-4px);box-shadow:0 26px 54px -26px #000}
+  a.c1:hover{border-color:var(--c1)} a.c2:hover{border-color:var(--c2)}
+  a.c3:hover{border-color:var(--c3)} a.c4:hover{border-color:var(--c4)}
+  .thumb{height:164px;background:#06070b;position:relative;border-bottom:1px solid var(--line)}
+  .thumb canvas{width:100%;height:100%;display:block}
+  .step{position:absolute;top:11px;left:12px;font-family:var(--mono);font-size:11px;letter-spacing:1.5px;
+    text-transform:uppercase;color:var(--muted);background:rgba(8,8,12,.66);border:1px solid var(--line);
+    border-radius:6px;padding:3px 8px;backdrop-filter:blur(2px)}
+  .body{padding:17px 17px 18px}
+  .tag{font-family:var(--mono);font-size:11px;letter-spacing:1.5px;text-transform:uppercase}
+  .c1 .tag{color:var(--c1)} .c2 .tag{color:var(--c2)} .c3 .tag{color:var(--c3)} .c4 .tag{color:var(--c4)}
+  .body h2{font-size:18.5px;margin:6px 0 6px}
+  .body p{color:var(--muted);font-size:13px;line-height:1.5;margin:0 0 12px}
+  .open{font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+  .c1 .open{color:var(--c1)} .c2 .open{color:var(--c2)} .c3 .open{color:var(--c3)} .c4 .open{color:var(--c4)}
+  .open .arrow{transition:transform .15s}
+  a.card:hover .open .arrow{transform:translateX(4px)}
+
+  .note{margin-top:30px;color:var(--muted);font-size:13px;line-height:1.6}
+  .note b{color:var(--ink);font-weight:600}
+  .note code{font-family:var(--mono);font-size:12px;color:var(--ink)}
+
+  .further{margin-top:34px;border-top:1px solid var(--line);padding-top:24px}
+  .further-title{font-size:12px;text-transform:uppercase;letter-spacing:1.6px;color:var(--muted);margin:0 0 12px;font-weight:600}
+  .further ul{margin:0;padding-left:18px;color:var(--muted);font-size:13px;line-height:1.7}
+  .further li::marker{color:var(--c1)}
+  .further b{color:var(--ink);font-weight:600}
+  .further code{font-family:var(--mono);font-size:12px;color:var(--ink)}
+
+  footer{margin-top:42px;padding-top:22px;border-top:1px solid var(--line);
+    color:var(--muted);font-size:12.5px;line-height:1.7}
+  footer b{color:var(--ink);font-weight:600}
+  footer a{color:var(--c1);text-decoration:none}
+  footer a:hover{text-decoration:underline}
+  footer .hub{display:inline-flex;align-items:center;gap:6px;margin-top:4px}
+  footer .hub img{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">AEGIS</div>
+    <h1>A Computer-Vision Turret,<br>From First Principles</h1>
+    <p class="lede">
+      A pan/tilt turret that <b>sees, tracks and aims</b> through the full
+      perception → control → fire-control loop. The interesting parts (PID control, Kalman and
+      α-β filtering, ballistic intercept, stereo depth, optimal assignment and a convolutional net) are <b>hand-written from scratch</b> and tested against references. Every demo below
+      runs that <b>real Python</b> in your browser via Pyodide.
+    </p>
+  </header>
+
+  <div class="grid">
+    <a class="card c1" href="control/">
+      <div class="thumb"><span class="step">Aim</span><canvas id="t-control"></canvas></div>
+      <div class="body">
+        <div class="tag">Control &amp; Safety</div>
+        <h2>PID Control &amp; the Safety Gate</h2>
+        <p>Tune the real PID loop driving the gimbal onto a moving target, then exercise the
+          live safety gate that fires only on its allowlist.</p>
+        <span class="open">Open demo <span class="arrow">→</span></span>
+      </div>
+    </a>
+
+    <a class="card c2" href="firecontrol/">
+      <div class="thumb"><span class="step">Range &amp; Fire</span><canvas id="t-fire"></canvas></div>
+      <div class="body">
+        <div class="tag">Fire-Control</div>
+        <h2>Stereo Fire-Control</h2>
+        <p>Recover range from a stereo pair, then solve a ballistic intercept (lead, gravity
+          hold-over and drag) so dart and target meet.</p>
+        <span class="open">Open demo <span class="arrow">→</span></span>
+      </div>
+    </a>
+
+    <a class="card c3" href="vision/">
+      <div class="thumb"><span class="step">See</span><canvas id="t-vision" class="pix"></canvas></div>
+      <div class="body">
+        <div class="tag">Vision · CNN</div>
+        <h2>A CNN, Written From Scratch</h2>
+        <p>A convolutional net built in pure NumPy (conv, pool, FC and the backprop that trained
+          it, zero autograd), classifying patches live.</p>
+        <span class="open">Open demo <span class="arrow">→</span></span>
+      </div>
+    </a>
+
+    <a class="card c4" href="algorithms/">
+      <div class="thumb"><span class="step">Estimate</span><canvas id="t-algo"></canvas></div>
+      <div class="body">
+        <div class="tag">Algorithms</div>
+        <h2>Algorithms From Scratch</h2>
+        <p>Kalman filtering, the Hungarian assignment algorithm, non-max suppression and
+          block-matching stereo, each from first principles.</p>
+        <span class="open">Open demo <span class="arrow">→</span></span>
+      </div>
+    </a>
+  </div>
+
+  <p class="note">
+    <b>Built for the build.</b> AEGIS targets an NVIDIA Jetson Orin Nano. The whole pipeline is
+    validated in simulation with a fast pure-Python test suite; the bug-prone maths is written
+    without heavy dependencies so it can be unit-tested, and bundled unchanged into the demos
+    above by <code>tools/build_site.py</code>.
+  </p>
+
+  <section class="further">
+    <h2 class="further-title">Further work</h2>
+    <ul>
+      <li><b>Physical build</b>: pan/tilt gimbal, flywheel gun and stereo cameras on the Jetson
+        Orin Nano; bring-up of the same control loop against real servos.</li>
+      <li><b>Real dataset</b>: capture and label real footage, train the custom YOLO detector,
+        and deploy it as a TensorRT engine on the Jetson.</li>
+      <li><b>Closing the loop</b>: the full perception → tracking → fire-control chain running
+        end-to-end on hardware, with the sim-tuned gains as the starting point.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <b>AEGIS</b>, named for the shield of Athena. Built by Mike Bertin.
+    The demos run entirely in your browser; nothing is sent anywhere.
+    <br>Source on <a href="https://github.com/MikeBertin/aegis">GitHub</a> · MIT licensed.
+    <br><span class="hub"><img src="badge.svg" alt="" width="13" height="16"> <a href="https://mikebertin.github.io/">More builds by Mike Bertin</a></span>
+  </footer>
+</div>
+
+<script>
+// ---- tiny live teasers for the four cards (self-contained, no deps) ----
+const TAU = 6.283185307;
+function fit(cv){ const r=cv.getBoundingClientRect(), d=Math.max(1,Math.min(2,devicePixelRatio||1));
+  cv.width=Math.round(r.width*d); cv.height=Math.round(r.height*d);
+  const c=cv.getContext('2d'); c.setTransform(d,0,0,d,0,0); return [c,r.width,r.height]; }
+
+// ① Control: a reticle chasing a sinusoidal target with PID-like lag
+function teaseControl(cv){
+  let aim=0;
+  return (t)=>{ const [c,W,H]=fit(cv); c.clearRect(0,0,W,H);
+    const cy=H/2, tx=W*0.5+Math.sin(t*1.4)*W*0.30, ty=cy+Math.sin(t*0.9)*H*0.16;
+    aim += (tx-aim)*0.06;                                  // first-order lag toward target
+    // target
+    c.fillStyle='#ffffff'; c.globalAlpha=.9; c.beginPath(); c.arc(tx,ty,5,0,TAU); c.fill(); c.globalAlpha=1;
+    c.strokeStyle='rgba(255,255,255,.25)'; c.beginPath(); c.arc(tx,ty,11,0,TAU); c.stroke();
+    // reticle (lagging)
+    const rx=aim, ry=cy+Math.sin(t*0.9-0.5)*H*0.16;
+    c.strokeStyle='#7cc4ff'; c.lineWidth=1.6;
+    c.beginPath(); c.arc(rx,ry,14,0,TAU); c.stroke();
+    c.beginPath(); c.moveTo(rx-20,ry); c.lineTo(rx-6,ry); c.moveTo(rx+6,ry); c.lineTo(rx+20,ry);
+    c.moveTo(rx,ry-20); c.lineTo(rx,ry-6); c.moveTo(rx,ry+6); c.lineTo(rx,ry+20); c.stroke();
+  };
+}
+
+// ② Fire-control: a leading ballistic shot (up-and-over) to a crossing target
+function teaseFire(cv){
+  return (t)=>{ const [c,W,H]=fit(cv); c.clearRect(0,0,W,H);
+    const phase=(t*0.5)%1;                                  // one shot per cycle
+    const gx=W*0.12, gy=H*0.80;                             // gun (bottom-left)
+    const tgtX=W*0.55+ (W*0.30)*phase, tgtY=H*0.34+Math.sin(t)*8; // moving target (upper)
+    const lead=tgtX+W*0.06, arcH=H*0.42;                   // aim ahead; peak rise above the chord
+    // y grows downward, so SUBTRACT the parabola to bulge the arc UPWARD (gravity pulls it back down)
+    const yAt=(s)=> (1-s)*gy + s*tgtY - arcH*4*s*(1-s);
+    const xAt=(s)=> gx+(lead-gx)*s;
+    // ballistic arc
+    c.strokeStyle='rgba(255,180,84,.32)'; c.lineWidth=1.4; c.beginPath();
+    for(let s=0;s<=1.0001;s+=0.04){ s?c.lineTo(xAt(s),yAt(s)):c.moveTo(xAt(s),yAt(s)); }
+    c.stroke();
+    // target
+    c.fillStyle='#ffb454'; c.beginPath(); c.arc(tgtX,tgtY,6,0,TAU); c.fill();
+    // dart travelling the arc
+    const x=xAt(phase), y=yAt(phase);
+    c.fillStyle='#ffd9a8'; c.beginPath(); c.arc(x,y,3.2,0,TAU); c.fill();
+    // gun
+    c.fillStyle='#8a8a9c'; c.fillRect(gx-7,gy-4,14,9);
+  };
+}
+
+// ③ Vision: shimmering feature-map grid with a "balloon" lighting up
+function teaseVision(cv){
+  const N=12;
+  return (t)=>{ const [c,W,H]=fit(cv); c.clearRect(0,0,W,H);
+    const cw=W/N, ch=H/N, cxp=N*0.5, cyp=N*0.46, R=2.6;
+    for(let j=0;j<N;j++) for(let i=0;i<N;i++){
+      const d=Math.hypot(i-cxp,j-cyp);
+      const blob=Math.max(0,1-d/R);                         // central balloon shape
+      const sh=0.18+0.14*Math.sin(t*2+i*0.7+j*0.9);         // shimmer
+      const v=Math.min(1,blob*0.95+sh);
+      const g=Math.round(60+v*150);
+      c.fillStyle=`rgb(${Math.round(40+blob*40)},${g},${Math.round(70+v*80)})`;
+      c.fillRect(i*cw+1,j*ch+1,cw-2,ch-2);
+    }
+  };
+}
+
+// ④ Algorithms: noisy measurements + a smooth Kalman-style estimate
+function teaseAlgo(cv){
+  const pts=[];
+  return (t)=>{ const [c,W,H]=fit(cv); c.clearRect(0,0,W,H);
+    const truth=(x)=> H*0.5 + Math.sin(x/W*TAU*1.3 + t*0.6)*H*0.22;
+    // true path
+    c.strokeStyle='rgba(138,138,156,.55)'; c.lineWidth=1.4; c.beginPath();
+    for(let x=0;x<=W;x+=6){ x?c.lineTo(x,truth(x)):c.moveTo(x,truth(x)); } c.stroke();
+    // estimate (slightly smoothed true path)
+    c.strokeStyle='#b48cff'; c.lineWidth=2; c.beginPath();
+    for(let x=0;x<=W;x+=6){ const y=truth(x)+Math.sin(x*0.05)*2; x?c.lineTo(x,y):c.moveTo(x,y); } c.stroke();
+    // noisy measurements (twinkle)
+    for(let k=0;k<22;k++){ const x=(k/21)*W, y=truth(x)+(Math.sin(t*5+k*2.3))*10;
+      c.fillStyle='rgba(248,81,73,.85)'; c.beginPath(); c.arc(x,y,2.1,0,TAU); c.fill(); }
+  };
+}
+
+const ticks=[ teaseControl(document.getElementById('t-control')),
+              teaseFire(document.getElementById('t-fire')),
+              teaseVision(document.getElementById('t-vision')),
+              teaseAlgo(document.getElementById('t-algo')) ];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+(function loop(now){ const t=reduceMotion?0.15:now/1000; for(const f of ticks) f(t); if(!reduceMotion) requestAnimationFrame(loop); })(0);
+</script>
+</body>
+</html>

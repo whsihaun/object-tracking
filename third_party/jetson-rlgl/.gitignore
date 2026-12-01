@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+assets/captures/*.jpg
+.DS_Store
+.vscode/
+.env
+assets/sounds/tts_cache

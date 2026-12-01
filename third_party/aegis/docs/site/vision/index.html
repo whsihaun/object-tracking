@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 3 L27 7 L27 15 C27 22 22 27 16 29 C10 27 5 22 5 15 L5 7 Z' fill='%23111119' stroke='%237ee787' stroke-width='2'/><path d='M11 15 L15 19 L22 11' fill='none' stroke='%237ee787' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+<meta name="theme-color" content="#0a0a0f" />
+<title>AEGIS · From-Scratch CNN</title>
+<meta name="description" content="A convolutional neural network written from scratch in pure NumPy, forward and backward, classifying targets live in your browser. From Project AEGIS." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://mikebertin.github.io/aegis/vision/" />
+<meta property="og:title" content="AEGIS · From-Scratch CNN" />
+<meta property="og:description" content="A conv net hand-written in pure NumPy (no autograd) classifying targets live in your browser: the real AEGIS discriminator." />
+<meta property="og:image" content="https://mikebertin.github.io/aegis/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://mikebertin.github.io/aegis/og.png" />
+<style>
+  :root{
+    --bg:#0a0a0f; --panel:#13131c; --line:#23232f; --ink:#e7e7ef; --muted:#8a8a9c;
+    --accent:#7ee787; --accent2:#5fd0c5;
+    --green:#3fb950; --red:#f85149; --amber:#d29922; --blue:#58a6ff;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+    --fg:var(--ink); --border:var(--line);
+  }
+  *{box-sizing:border-box}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+  }
+  html,body{margin:0}
+  body{background:radial-gradient(1100px 700px at 50% -10%,#0f1a12,#0a0a0f 60%);
+    color:var(--ink);min-height:100vh;line-height:1.5;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  nav.evo{max-width:1040px;margin:0 auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+    padding:22px 28px 0;font-family:var(--mono);font-size:12px}
+  nav.evo .home{color:var(--ink);text-decoration:none;font-weight:600;letter-spacing:.5px;margin-right:4px}
+  nav.evo .home:hover{color:var(--accent)}
+  nav.evo .sep{color:var(--line)}
+  nav.evo a.lnk{color:var(--muted);text-decoration:none;padding:4px 11px;border:1px solid var(--line);
+    border-radius:999px;transition:.13s}
+  nav.evo a.lnk:hover{color:var(--ink);border-color:#34344a}
+  nav.evo a.lnk.active{color:#06070b;background:var(--accent);border-color:transparent;font-weight:600}
+  .wrap{max-width:1040px;margin:0 auto;padding:26px 28px 56px}
+  header.hero{margin:6px 0 24px}
+  .badge{font-family:var(--mono);font-size:12px;letter-spacing:3px;color:var(--muted);text-transform:uppercase}
+  h1{font-size:40px;margin:9px 0 12px;letter-spacing:-.5px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{color:var(--muted);font-size:15px;line-height:1.6;max-width:720px;margin:0}
+  .lede b{color:var(--ink);font-weight:600}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:18px 0}
+  .panel h2{margin:0 0 5px;font-size:18px}
+  .panel .sub{color:var(--muted);font-size:13.5px;margin-bottom:14px;line-height:1.55}
+  .panel .sub b{color:var(--ink)} .panel .sub code{color:var(--accent)}
+  .row{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+  .cnn-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:18px;margin:18px 0;align-items:stretch}
+  .cnn-top > .panel{margin:0;height:100%}
+  @media (max-width:760px){.cnn-top{grid-template-columns:1fr}}
+  .conv-vis{gap:14px;align-items:center}
+  .conv-vis canvas{width:118px;height:118px}
+  .conv-vis .kmat{align-self:center}
+  canvas{background:#08080c;border:1px solid var(--line);border-radius:8px;image-rendering:pixelated;display:block}
+  .pix{image-rendering:pixelated}
+  button{background:#08080c;color:var(--ink);border:1px solid var(--line);border-radius:8px;
+    padding:6px 12px;font-size:13px;cursor:pointer;margin:2px;transition:.12s;font-family:inherit}
+  button:hover{border-color:#34344a}
+  button.sel{border-color:var(--accent);color:var(--accent)}
+  .swatch{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);cursor:pointer;display:inline-block;margin:2px;vertical-align:middle}
+  .swatch.sel{border-color:#fff}
+  .label{color:var(--muted);font-size:12px;margin:4px 0;text-align:center}
+  .verdict{font-family:var(--mono);font-weight:700;font-size:16px;margin-top:10px}
+  .bar{height:14px;background:#08080c;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin-top:6px;width:240px}
+  .bar > div{height:100%;background:var(--accent);width:0%}
+  .feat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:280px}
+  .feat-grid canvas{width:100%}
+  .kernels{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .kmat{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:pre;background:#08080c;
+    border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:inline-block}
+  a{color:var(--accent)}
+  #loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:14px;z-index:10;text-align:center;padding:0 20px}
+  .spinner{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loading code{color:var(--accent)}
+  footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;line-height:1.7}
+  footer code{color:var(--muted)} footer a{color:var(--accent);text-decoration:none}
+  footer a:hover{text-decoration:underline}
+  /* hover-to-explain popovers */
+  .x{color:var(--accent);border-bottom:1px dotted currentColor;cursor:help;white-space:nowrap}
+  .x::after{content:'ⓘ';font-size:.7em;vertical-align:.35em;margin-left:1px;opacity:.7}
+  .x:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+  #pop{position:fixed;z-index:60;max-width:300px;background:#15151f;border:1px solid #2e2e3e;
+    border-radius:12px;padding:13px 15px;box-shadow:0 22px 55px -16px #000,0 0 0 1px #000;
+    font-size:13px;line-height:1.55;visibility:hidden;opacity:0;transform:translateY(4px);
+    pointer-events:none;transition:opacity .13s,transform .13s}
+  #pop.show{visibility:visible;opacity:1;transform:none;pointer-events:auto}
+  #pop h4{margin:0 0 7px;font-size:13.5px;color:var(--accent)}
+  #pop p{margin:0 0 8px}#pop p:last-child{margin:0}
+  #pop b{color:var(--ink);font-weight:600}
+  #pop .muted{color:var(--muted);font-size:12px}
+  #pop .eq{font-family:var(--mono);background:#0e0e16;border:1px solid var(--line);border-radius:7px;
+    padding:8px 10px;margin:9px 0;font-size:13px;text-align:center;color:#e6ebff}
+  /* "things to notice" cards */
+  .notice{margin-top:30px;border-top:1px solid var(--line);padding-top:24px}
+  .notice-title{font-size:12px;text-transform:uppercase;letter-spacing:1.6px;color:var(--muted);margin:0 0 14px;font-weight:600}
+  .notice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  @media (max-width:680px){.notice-grid{grid-template-columns:1fr}}
+  .ncard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 16px}
+  .ncard h3{margin:0 0 7px;font-size:14px;font-weight:600}
+  .ncard p{margin:0 0 11px;color:var(--muted);font-size:12.5px;line-height:1.5}
+  .ncard .why{font-size:12.5px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="loading">
+  <div class="spinner"></div>
+  <div id="loadmsg">Booting Python + NumPy (Pyodide)…</div>
+  <div style="color:var(--muted);font-size:12px;max-width:380px">
+    Runs our hand-written <code>cnn/conv.py</code> with the trained weights: the real from-scratch CNN, classifying in your browser.
+  </div>
+</div>
+
+<nav class="evo">
+  <a class="home" href="../">🛡 AEGIS</a><span class="sep">/</span>
+  <a class="lnk" href="../control/">Control &amp; Safety</a>
+  <a class="lnk" href="../firecontrol/">Fire-Control</a>
+  <a class="lnk active" href="../vision/">Vision · CNN</a>
+  <a class="lnk" href="../algorithms/">Algorithms</a>
+</nav>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="badge">M5 · real NumPy CNN</div>
+    <h1>A CNN, Written From Scratch</h1>
+    <p class="lede">
+      The target discriminator is a small convolutional net built in <b>pure NumPy</b>: the conv, pool and fully-connected layers, and the <b><span class="x" data-pop="backprop">backprop</span></b>
+      that trained it, all hand-written with <b>zero autograd</b>. Draw a patch below and watch the real network classify it, live.
+    </p>
+  </header>
+
+  <div class="cnn-top">
+  <!-- shared target -->
+  <div class="panel">
+    <h2>The target</h2>
+    <div class="sub">Draw a 32×32 patch: pick a colour and shape. The designated target is the
+      <b>red balloon</b>. This same patch feeds the panels alongside and below.</div>
+    <div class="row">
+      <div>
+        <canvas id="patchView" width="160" height="160"></canvas>
+        <div class="label">32×32 input (scaled up)</div>
+      </div>
+      <div>
+        <div class="label" style="text-align:left">colour</div>
+        <span class="swatch" data-color="red"    style="background:#dc1414"></span>
+        <span class="swatch" data-color="blue"   style="background:#1414dc"></span>
+        <span class="swatch" data-color="green"  style="background:#14b414"></span>
+        <span class="swatch" data-color="yellow" style="background:#dcdc14"></span>
+        <div class="label" style="margin-top:10px;text-align:left">shape</div>
+        <button data-shape="balloon" class="sel">balloon</button>
+        <button data-shape="square">square</button>
+        <div style="margin-top:10px"><button id="redraw">↻ new noise</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL 1: convolution playground -->
+  <div class="panel">
+    <h2>① What a convolution does</h2>
+    <div class="sub">A conv layer slides a small <span class="x" data-pop="kernel">kernel</span> over the image. Pick one, applied by our <code>conv2d</code>, and watch the <span class="x" data-pop="featuremap">feature map</span> it produces (edges, blur, …).</div>
+    <div class="kernels" id="kernels"></div>
+    <div class="row conv-vis">
+      <div><canvas id="convIn" width="128" height="128"></canvas><div class="label">input</div></div>
+      <div><canvas id="convOut" width="128" height="128"></canvas><div class="label">feature map</div></div>
+      <div class="kmat" id="kmat">kernel</div>
+    </div>
+  </div>
+  </div><!-- /.cnn-top -->
+
+  <!-- PANEL 2: the classifier -->
+  <div class="panel">
+    <h2>② The trained CNN decides</h2>
+    <div class="sub">The full forward pass (conv → <span class="x" data-pop="relu">relu</span> →
+      <span class="x" data-pop="pool">pool</span> → conv → relu → pool → <span class="x" data-pop="fc">fc</span> → fc), run in
+      pure NumPy with the trained weights. Left: what the first conv layer detects. Right: the verdict.</div>
+    <div class="row">
+      <div>
+        <div class="label" style="text-align:left">conv-1 feature maps (8 channels)</div>
+        <div class="feat-grid" id="feats"></div>
+      </div>
+      <div>
+        <div class="verdict" id="verdict">…</div>
+        <div class="bar"><div id="probbar"></div></div>
+        <div class="label" id="probtxt" style="text-align:left"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="notice">
+    <h2 class="notice-title">Things to notice</h2>
+    <div class="notice-grid">
+      <div class="ncard">
+        <h3>It learned shape, not just colour</h3>
+        <p>Draw a <i>red square</i>: it scores near zero. Only the red <i>balloon</i> fires the TARGET
+          verdict: the net needs the right colour <i>and</i> the right shape.</p>
+        <span class="x why" data-pop="negset">Why the negative set matters</span>
+      </div>
+      <div class="ncard">
+        <h3>Channels specialise</h3>
+        <p>The eight conv-1 feature maps don't all do the same thing: some respond to edges, others to
+          colour blobs. Stacked, they give later layers a richer description to classify.</p>
+        <span class="x why" data-pop="featuremap">What a feature map is</span>
+      </div>
+      <div class="ncard">
+        <h3>Pooling buys shift-tolerance</h3>
+        <p>Max-pooling keeps only the strongest response in each block, so nudging the shape a few pixels
+          barely changes the verdict: the net recognises the target wherever it sits.</p>
+        <span class="x why" data-pop="pool">How pooling helps</span>
+      </div>
+      <div class="ncard">
+        <h3>Trained without autograd</h3>
+        <p>Every gradient in the backward pass is hand-derived, with no framework. A finite-difference check
+          in the tests confirms the analytic gradients are correct.</p>
+        <span class="x why" data-pop="backprop">The hand-written backprop</span>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Runs <code>src/aegis/cnn/conv.py</code> in Pyodide with weights from <code>tools/export_cnn.py</code>.
+    <br>Part of <a href="https://github.com/MikeBertin/aegis">Project AEGIS</a>.
+  </footer>
+</div>
+
+<div id="pop"></div>
+
+<script src="../cnn_conv.js?v=2"></script>
+<script src="../cnn_weights.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script src="../cnn.js?v=2"></script>
+<script>
+// ---- hover-to-explain popovers (independent of the Pyodide demo) ----
+const POP = {
+  backprop: { title:'Backpropagation', html:`
+    <p>After a forward pass, the chain rule pushes the error gradient back through every layer, telling
+       each weight which way to move to reduce the loss.</p>
+    <p class="muted">Here it's hand-written, with no autograd, and checked against finite differences.</p>` },
+  kernel: { title:'Kernel (filter)', html:`
+    <p>A small weight grid (here 3×3) slid across the image; at each position it computes a weighted sum
+       of the pixels under it.</p>
+    <p class="muted">Different kernels detect different things: edges, blur, gradients.</p>` },
+  featuremap: { title:'Feature map', html:`
+    <p>The output of sliding one kernel over the input: a map of <b>where</b> that pattern is strong.</p>
+    <p class="muted">A conv layer produces one per kernel: eight here, each tuned to a different cue.</p>` },
+  relu: { title:'ReLU', html:`
+    <p>Rectified Linear Unit: <b>max(0, x)</b>. It zeroes negatives and passes positives through, a cheap
+       nonlinearity that lets the network learn non-linear boundaries.</p>` },
+  pool: { title:'Max-pooling', html:`
+    <p>Downsamples by keeping the strongest value in each 2×2 block. It shrinks the maps and buys
+       <b>tolerance to small shifts</b> in position.</p>` },
+  fc: { title:'Fully-connected layer', html:`
+    <p>Every input connects to every output. After conv/pool extract features, the FC layers combine them
+       into the final class scores (<b>logits</b>).</p>` },
+  negset: { title:'The negative set', html:`
+    <p>Train only on "red balloon vs noise" and the net would cheat on colour alone. The negatives here
+       include <b>red squares</b> and <b>other-colour balloons</b>, forcing it to use shape <i>and</i> colour.</p>` },
+};
+(function(){
+  const pop=document.getElementById('pop'); let pinned=null;
+  function show(el){
+    const d=POP[el.dataset.pop]; if(!d) return;
+    pop.innerHTML='<h4>'+d.title+'</h4>'+d.html;
+    pop.classList.add('show');
+    const r=el.getBoundingClientRect(), p=pop.getBoundingClientRect(), m=10;
+    let left=Math.max(m, Math.min(r.left+r.width/2-p.width/2, innerWidth-p.width-m));
+    let top=r.top-p.height-10; if(top<m) top=r.bottom+10;
+    pop.style.left=left+'px'; pop.style.top=top+'px';
+  }
+  function hide(){ pop.classList.remove('show'); }
+  document.querySelectorAll('.x').forEach(el=>{
+    el.tabIndex=0; el.setAttribute('role','button');
+    el.addEventListener('mouseenter',()=>{ if(!pinned) show(el); });
+    el.addEventListener('mouseleave',()=>{ if(!pinned) hide(); });
+    el.addEventListener('focus',()=>{ if(!pinned) show(el); });
+    el.addEventListener('blur',()=>{ if(!pinned) hide(); });
+    el.addEventListener('click',e=>{ e.stopPropagation();
+      if(pinned===el){ pinned=null; hide(); } else { pinned=el; show(el); } });
+    el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); el.click(); } });
+  });
+  pop.addEventListener('click',e=>e.stopPropagation());
+  document.addEventListener('click',()=>{ if(pinned){ pinned=null; hide(); } });
+  addEventListener('keydown',e=>{ if(e.key==='Escape'&&pinned){ pinned=null; hide(); } });
+  addEventListener('scroll',()=>{ if(pinned) show(pinned); }, true);
+})();
+</script>
+</body>
+</html>
