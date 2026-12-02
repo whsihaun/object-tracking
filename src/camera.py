@@ -13,13 +13,21 @@ Changes:
   - the backend is injected: GStreamerBackend (IMX219) or FakeBackend (synthetic frames, tests)
   - no silent fallback to V4L2 / the default camera: if the pipeline does not open, it raises.
     A backend that changes behind a run breaks AGENTS.md 4-4
-  - the pipeline locks auto exposure and white balance and fixes exposure time, sensor gain and ISP
-    gain (rlgl left them automatic). Every value is a required argument chosen at the camera step
-    (handoff step 12) and returned in `settings` for the run header
+  - the pipeline locks auto exposure and fixes exposure time, sensor gain and ISP gain (rlgl left them
+    automatic). Every value is a required argument chosen at the camera step (handoff step 12) and
+    returned in `settings` for the run header
+  - white balance is locked only after it has settled: `awblock=true` in the pipeline string locks the
+    balance of the first frames, before auto white balance has converged (measured 2026-12-02, mode 4,
+    2 ms, gain 4, 3 runs each: R/G 1.69-1.72 locked at start vs 1.055 converged). The pipeline starts
+    with white balance free, AwbSettle watches the frame colour, and the backend then sets awblock on
+    the running source. cv2.VideoCapture cannot change a source property once open, so the real backend
+    uses GStreamer's Python binding (system python3-gi) instead of OpenCV's GStreamer support
+    (agent choice, 2026-12-03)
   - no sleep in the capture loop except after a failed read (the backend read blocks until the next frame)
 
-Not yet known (camera step): whether `awblock=true` locks a converged white balance on this sensor,
-and the offset between the read-return time and the exposure time (measure with the LED, 09 stage 2).
+Not yet known: whether the runtime lock holds when the light colour changes (it held, with R/G within
+1 %, in an unchanged scene -- which an unlocked balance also does), and the offset between the
+read-return time and the exposure time (measure with the LED, 09 stage 2).
 """
 
 from __future__ import annotations
@@ -59,7 +67,8 @@ class Backend(ABC):
 
 def gstreamer_pipeline(*, width: int, height: int, fps: int, exposure_ns: int, gain: float,
                        flip: int = 0, sensor_id: int = 0, sensor_mode: Optional[int] = None) -> str:
-    """IMX219 pipeline with locked exposure / gain / white balance and a one-frame drop-old appsink."""
+    """IMX219 pipeline: locked exposure / gain, white balance free until the backend locks it, and a
+    one-frame drop-old appsink. The source is named `src` and the sink `sink`."""
     for name, v in (("width", width), ("height", height), ("fps", fps), ("exposure_ns", exposure_ns)):
         if not (isinstance(v, int) and not isinstance(v, bool) and v > 0):
             raise ValueError(f"{name} must be a positive int, got {v!r}")
@@ -68,39 +77,194 @@ def gstreamer_pipeline(*, width: int, height: int, fps: int, exposure_ns: int, g
     if flip not in range(8):
         raise ValueError(f"flip must be 0..7 (nvvidconv flip-method), got {flip!r}")
     mode = f"sensor-mode={sensor_mode} " if sensor_mode is not None else ""
-    return (f"nvarguscamerasrc sensor-id={sensor_id} {mode}"
-            f"aelock=true awblock=true "
+    return (f"nvarguscamerasrc name=src sensor-id={sensor_id} {mode}"
+            f"aelock=true awblock=false "
             f'exposuretimerange="{exposure_ns} {exposure_ns}" gainrange="{gain:g} {gain:g}" '
             f'ispdigitalgainrange="1 1" '
             f"! video/x-raw(memory:NVMM), width={width}, height={height}, format=NV12, framerate={fps}/1 "
             f"! nvvidconv flip-method={flip} ! video/x-raw, format=BGRx "
             f"! videoconvert ! video/x-raw, format=BGR "
-            f"! appsink drop=true max-buffers=1 sync=false")
+            f"! appsink name=sink drop=true max-buffers=1 sync=false")
+
+
+def channel_ratios(img: np.ndarray) -> tuple:
+    """Grey-world (R/G, B/G) of a BGR frame from every 4th pixel each way; (nan, nan) for a black frame."""
+    b, g, r = img[::4, ::4].mean(axis=(0, 1))
+    return (math.nan, math.nan) if g < 1.0 else (float(r / g), float(b / g))
+
+
+@dataclass(frozen=True)
+class AwbSettleConfig:
+    """White balance counts as settled when the mean R/G and B/G of the last `window_s` both differ by
+    less than `tol` (relative) from the mean of a window that ended `lag_s` earlier, and at least
+    `min_s` has passed. Not settled within `timeout_s` -> RuntimeError (a moving balance is never locked).
+    Defaults are an assumption (2026-12-03): the measured convergence took 0.5-1 s and the per-frame
+    R/G scatter of a still scene was 1.5-2 %."""
+    min_s: float = 1.0
+    window_s: float = 0.25
+    lag_s: float = 0.5
+    tol: float = 0.02
+    timeout_s: float = 5.0
+    min_frames: int = 3               # per window
+
+    def __post_init__(self) -> None:
+        for name in ("min_s", "window_s", "lag_s", "tol", "timeout_s"):
+            v = getattr(self, name)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
+                raise ValueError(f"{name} must be a finite number > 0, got {v!r}")
+        if not (isinstance(self.min_frames, int) and not isinstance(self.min_frames, bool) and self.min_frames >= 1):
+            raise ValueError(f"min_frames must be an int >= 1, got {self.min_frames!r}")
+        if self.min_s < self.window_s + self.lag_s:
+            raise ValueError("min_s must cover both windows (min_s >= window_s + lag_s)")
+        if self.timeout_s <= self.min_s:
+            raise ValueError("timeout_s must be > min_s")
+
+
+class AwbSettle:
+    """Feed (time, R/G, B/G) per frame; add() returns True once white balance has settled."""
+
+    def __init__(self, cfg: AwbSettleConfig = AwbSettleConfig()) -> None:
+        self.cfg = cfg
+        self._t: list = []
+        self._x: list = []
+        self.settled = False
+        self._at_lock = None
+
+    def add(self, t: float, rg: float, bg: float) -> bool:
+        if self.settled:
+            raise RuntimeError("white balance already settled")
+        self._t.append(t)
+        self._x.append((rg, bg))
+        c, ts, x = self.cfg, np.asarray(self._t), np.asarray(self._x)
+        now, elapsed = ts[-1], ts[-1] - ts[0]
+        if elapsed >= c.min_s:
+            last = ts > now - c.window_s
+            before = (ts > now - c.lag_s - c.window_s) & (ts <= now - c.lag_s)
+            if last.sum() >= c.min_frames and before.sum() >= c.min_frames:
+                a, b = x[last].mean(axis=0), x[before].mean(axis=0)
+                change = np.abs(a - b) / b                 # nan (black frames) never passes
+                if np.all(change < c.tol):
+                    self.settled = True
+                    self._at_lock = (float(elapsed), a, float(change.max()))
+                    return True
+        if elapsed >= c.timeout_s:
+            raise RuntimeError(f"white balance did not settle within {c.timeout_s} s (last R/G {rg:.3f}, "
+                               f"B/G {bg:.3f}); a moving balance is not locked")
+        return False
+
+    def result(self) -> dict:
+        if not self.settled:
+            raise RuntimeError("white balance has not settled")
+        elapsed, a, change = self._at_lock
+        c = self.cfg
+        return {"mode": "settle_then_lock", "min_s": c.min_s, "window_s": c.window_s, "lag_s": c.lag_s,
+                "tol": c.tol, "timeout_s": c.timeout_s, "frames": len(self._t), "settle_s": elapsed,
+                "rg_first": float(self._x[0][0]), "bg_first": float(self._x[0][1]),
+                "rg_at_lock": float(a[0]), "bg_at_lock": float(a[1]), "change_at_lock": change}
+
+
+def _gst():
+    """Gst from the system PyGObject, imported on first use (the fake backend needs none)."""
+    import gi
+    gi.require_version("Gst", "1.0")
+    from gi.repository import Gst
+    if not Gst.is_initialized():
+        Gst.init(None)
+    return Gst
+
+
+def _to_array(data, width: int, height: int) -> np.ndarray:
+    """BGR rows from a mapped buffer; GStreamer pads each 3-byte-per-pixel row to a multiple of 4 bytes."""
+    flat = np.frombuffer(data, np.uint8)
+    stride = flat.size // height
+    if stride * height != flat.size or stride < 3 * width:
+        raise RuntimeError(f"buffer of {flat.size} bytes is not {height} rows of >= {3 * width} bytes")
+    rows = flat.reshape(height, stride)
+    if stride == 3 * width:
+        return rows.reshape(height, width, 3)
+    return np.ascontiguousarray(rows[:, :3 * width]).reshape(height, width, 3)
 
 
 class GStreamerBackend(Backend):
-    """The CSI camera through the system OpenCV's GStreamer support (no pip opencv-python, section 8)."""
+    """The CSI camera through GStreamer's Python binding (system python3-gi; no pip opencv-python, section 8).
 
-    def __init__(self, **pipeline_args) -> None:
+    open() starts the pipeline with white balance free, drops frames until AwbSettle says the colour has
+    stopped changing, locks white balance on the running source and checks the lock reads back.
+    """
+
+    FIRST_FRAME_TIMEOUT_S = 5.0
+    PULL_TIMEOUT_S = 1.0
+
+    def __init__(self, *, awb: AwbSettleConfig = AwbSettleConfig(), **pipeline_args) -> None:
         self.pipeline = gstreamer_pipeline(**pipeline_args)
         self._args = dict(pipeline_args)
-        self._cap = None
+        self.awb = awb
+        self._Gst = self._pipe = self._src = self._sink = None
+
+    def _start(self) -> None:
+        Gst = self._Gst = _gst()
+        try:
+            pipe = Gst.parse_launch(self.pipeline)
+        except Exception as e:                                       # GLib.Error
+            raise RuntimeError(f"GStreamer pipeline did not parse (no fallback to another backend): {e}: "
+                               + self.pipeline) from e
+        src, sink = pipe.get_by_name("src"), pipe.get_by_name("sink")
+        if src is None or sink is None:
+            raise RuntimeError("pipeline needs elements named src and sink (no fallback): " + self.pipeline)
+        if pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+            pipe.set_state(Gst.State.NULL)
+            raise RuntimeError("GStreamer pipeline did not start (no fallback to another backend): " + self.pipeline)
+        self._pipe, self._src, self._sink = pipe, src, sink
+
+    def _pull(self, timeout_s: float) -> Optional[np.ndarray]:
+        sample = self._sink.emit("try-pull-sample", int(timeout_s * 1e9))
+        if sample is None:                                           # timeout or end of stream
+            return None
+        caps = sample.get_caps().get_structure(0)
+        buf = sample.get_buffer()
+        ok, info = buf.map(self._Gst.MapFlags.READ)
+        if not ok:
+            return None
+        try:
+            return _to_array(info.data, caps.get_value("width"), caps.get_value("height"))
+        finally:
+            buf.unmap(info)
+
+    @staticmethod
+    def _lock_awb(src) -> None:
+        src.set_property("awblock", True)
+        if src.get_property("awblock") is not True:
+            raise RuntimeError("awblock did not read back True after locking white balance")
+
+    def _settle_and_lock(self) -> dict:
+        settle = AwbSettle(self.awb)
+        timeout = self.FIRST_FRAME_TIMEOUT_S
+        while True:
+            img = self._pull(timeout)
+            if img is None:
+                raise RuntimeError(f"no frame within {timeout} s while white balance settled (no fallback)")
+            timeout = self.PULL_TIMEOUT_S
+            if settle.add(time.monotonic(), *channel_ratios(img)):
+                break
+        self._lock_awb(self._src)
+        return settle.result()
 
     def open(self) -> dict:
-        cap = cv2.VideoCapture(self.pipeline, cv2.CAP_GSTREAMER)
-        if not cap.isOpened():
-            cap.release()
-            raise RuntimeError("GStreamer pipeline did not open (no fallback to another backend): " + self.pipeline)
-        self._cap = cap
-        return {"backend": "gstreamer", "pipeline": self.pipeline, **self._args}
+        self._start()
+        try:
+            awb = self._settle_and_lock()
+        except BaseException:
+            self.close()
+            raise
+        return {"backend": "gstreamer-gi", "pipeline": self.pipeline, **self._args, "awb": awb}
 
     def read(self) -> Optional[np.ndarray]:
-        ok, img = self._cap.read()
-        return img if ok else None
+        return self._pull(self.PULL_TIMEOUT_S)
 
     def close(self) -> None:
-        if self._cap is not None:
-            self._cap.release()
+        if self._pipe is not None:
+            self._pipe.set_state(self._Gst.State.NULL)
+            self._pipe = self._src = self._sink = None
 
 
 # Orange ball on a white board (docs/design/02 2026-11-25). BGR. The ball is not saturated

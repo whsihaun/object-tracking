@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Hardware-free tests for src/camera.py (docs/design/06 section 1). No camera is opened.
 
-The fake backend draws a white board and an orange ball at a known pixel position; the real
-GStreamer backend is checked only through its pipeline string and a fake cv2.VideoCapture.
-Standard library + system numpy / OpenCV:
+The fake backend draws a white board and an orange ball at a known pixel position. The real
+GStreamer backend is checked through its pipeline string, its white-balance settle rule on synthetic
+R/G traces, and its Gst plumbing on a videotestsrc pipeline (system python3-gi, no camera).
+Standard library + system numpy / OpenCV / python3-gi:
 
     python3 tests/test_camera.py          (or: python3 -m pytest tests/test_camera.py)
 
-Exit status 1 on any failure. Positive control: the ball-centre check must fail against a truth
-shifted by 3 px. The last test checks the preconditions (frames > 0, reads > 0, the ball moved).
+Exit status 1 on any failure. Positive controls: the ball-centre check must fail against a truth
+shifted by 3 px; a white balance still moving (R/G or B/G alone) must never count as settled; a naive
+unpadded decode must give wrong pixels. The last test checks the preconditions.
 """
 
+import json
 import math
 import sys
 import time
@@ -24,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 from src import camera as C                # noqa: E402
 
-SEEN = {"frames": 0, "reads": 0, "ball_positions": set()}
+SEEN = {"frames": 0, "reads": 0, "ball_positions": set(), "settled": 0, "not_settled": 0, "gst_frames": 0}
 
 
 def ball_centre(img):
@@ -114,12 +117,13 @@ def test_frames_are_read_only():
         pass
 
 
-def test_pipeline_locks_exposure_gain_and_white_balance():
+def test_pipeline_locks_exposure_and_gain_and_starts_with_white_balance_free():
     p = C.gstreamer_pipeline(width=1280, height=720, fps=60, exposure_ns=2_000_000, gain=4.0)
-    for part in ("nvarguscamerasrc", "aelock=true", "awblock=true", 'exposuretimerange="2000000 2000000"',
-                 'gainrange="4 4"', 'ispdigitalgainrange="1 1"', "framerate=60/1", "drop=true", "max-buffers=1"):
+    for part in ("nvarguscamerasrc name=src", "aelock=true", "awblock=false", 'exposuretimerange="2000000 2000000"',
+                 'gainrange="4 4"', 'ispdigitalgainrange="1 1"', "framerate=60/1", "appsink name=sink",
+                 "drop=true", "max-buffers=1"):
         assert part in p, (part, p)
-    assert "aelock=false" not in p and "awblock=false" not in p
+    assert "aelock=false" not in p and "awblock=true" not in p      # locked at runtime, after settling
     bad = [dict(exposure_ns=0), dict(exposure_ns=2.5e6), dict(fps=-60), dict(width=True), dict(gain=0.5),
            dict(gain=math.nan), dict(flip=9)]
     good = dict(width=1280, height=720, fps=60, exposure_ns=2_000_000, gain=4.0)
@@ -131,34 +135,154 @@ def test_pipeline_locks_exposure_gain_and_white_balance():
             pass
 
 
-def test_no_silent_fallback_when_the_pipeline_does_not_open():
-    calls = []
+def settle_trace(rg, bg, fps=60.0, seconds=8.0, cfg=C.AwbSettleConfig()):
+    """Feed rg(t), bg(t) at fps; (settled time, result) or (None, error text) on timeout."""
+    s = C.AwbSettle(cfg)
+    for k in range(int(seconds * fps)):
+        t = k / fps
+        try:
+            if s.add(100.0 + t, rg(t), bg(t)):
+                return t, s.result()
+        except RuntimeError as e:
+            return None, str(e)
+    raise AssertionError("trace ended before settling or timing out")
 
-    class NotOpening:
-        def __init__(self, *args):
-            calls.append(args)
 
-        def isOpened(self):
-            return False
+def test_white_balance_settles_only_once_the_colour_stops_moving():
+    final_rg, final_bg = 1.055, 0.98
+    rows = []
+    for seed in range(5):
+        rng = np.random.default_rng(seed)
+        noise = lambda: 1 + 0.02 * rng.standard_normal()           # noqa: E731 -- 2 % per frame, as measured
+        # converging like the camera did (R/G 1.69 -> 1.055 within ~0.5-1 s)
+        true_rg = lambda t: final_rg + 0.64 * math.exp(-t / 0.2)    # noqa: E731
+        true_bg = lambda t: final_bg - 0.32 * math.exp(-t / 0.2)    # noqa: E731
+        t_set, r = settle_trace(lambda t: true_rg(t) * noise(), lambda t: true_bg(t) * noise())
+        assert t_set is not None and 1.0 <= t_set < 2.0, (seed, t_set, r)
+        # locked after convergence: the noise-free balance at the lock is within 1 % of the final one;
+        # the recorded value is a 0.25 s mean of 2 %-noisy frames (sd ~0.5 %), so it gets 2 %
+        assert abs(true_rg(t_set) / final_rg - 1) < 0.01 and abs(true_bg(t_set) / final_bg - 1) < 0.01, (seed, t_set)
+        assert abs(r["rg_at_lock"] / final_rg - 1) < 0.02 and abs(r["bg_at_lock"] / final_bg - 1) < 0.02, r
+        assert r["rg_first"] > 1.5 and r["change_at_lock"] < 0.02, r
+        rows.append((t_set, r["rg_at_lock"]))
+        # already converged: settles as soon as min_s allows
+        t_flat, _ = settle_trace(lambda t: final_rg * noise(), lambda t: final_bg * noise())
+        assert t_flat is not None and t_flat < 1.2, (seed, t_flat)
+        SEEN["settled"] += 2
+    # positive controls: a balance still moving 10 %/s, in R/G alone or in B/G alone, never settles
+    for name, rg, bg in (("R/G ramp", lambda t: 1.7 - 0.1 * t, lambda t: 0.98),
+                         ("B/G ramp", lambda t: 1.055, lambda t: 0.66 + 0.06 * t),
+                         ("black frames", lambda t: math.nan, lambda t: math.nan)):
+        t_set, err = settle_trace(rg, bg)
+        assert t_set is None and "did not settle within 5.0 s" in err, (name, t_set, err)
+        SEEN["not_settled"] += 1
+    for bad in (dict(min_s=0.5), dict(tol=0), dict(timeout_s=1.0), dict(window_s=math.inf), dict(min_frames=0)):
+        try:
+            C.AwbSettleConfig(**bad)
+            raise AssertionError(f"{bad} accepted")
+        except ValueError:
+            pass
+    print(f"    converging traces settle at {min(t for t, _ in rows):.2f}~{max(t for t, _ in rows):.2f} s with R/G "
+          f"{min(r for _, r in rows):.3f}~{max(r for _, r in rows):.3f} (final 1.055); ramps and black frames time out")
 
-        def release(self):
+
+def test_channel_ratios():
+    img = np.empty((48, 64, 3), np.uint8)
+    img[:] = (98, 100, 105)                                          # B, G, R
+    assert C.channel_ratios(img) == (1.05, 0.98), C.channel_ratios(img)
+    assert all(math.isnan(x) for x in C.channel_ratios(np.zeros((48, 64, 3), np.uint8)))
+
+
+def test_padded_rows_are_decoded():
+    rng = np.random.default_rng(3)
+    for w in (642, 640, 7):
+        img = rng.integers(0, 256, (5, w, 3), dtype=np.uint8)
+        stride = (3 * w + 3) // 4 * 4
+        buf = np.full((5, stride), 0xEE, np.uint8)
+        buf[:, :3 * w] = img.reshape(5, -1)
+        out = C._to_array(buf.tobytes(), w, 5)
+        assert out.shape == (5, w, 3) and np.array_equal(out, img), w
+        if stride != 3 * w:                                          # positive control: a naive decode is wrong
+            naive = np.frombuffer(buf.tobytes(), np.uint8)[:5 * w * 3].reshape(5, w, 3)
+            assert not np.array_equal(naive, img), w
+    for size in (5 * 1926 - 1, 5 * 1900):
+        try:
+            C._to_array(bytes(size), 642, 5)
+            raise AssertionError(f"{size} bytes accepted")
+        except RuntimeError:
             pass
 
-    saved = C.cv2.VideoCapture
-    C.cv2.VideoCapture = NotOpening
+
+TEST_SRC = ("videotestsrc name=src is-live=true pattern=solid-color foreground-color=0xff2050c0 {extra}"
+            "! video/x-raw, format=BGR, width=642, height=8, framerate=60/1 "
+            "! appsink name=sink drop=true max-buffers=1 sync=false")
+
+
+class TestSourceBackend(C.GStreamerBackend):
+    """The real backend on a videotestsrc stand-in; videotestsrc has no awblock, so the lock is recorded."""
+    locks = 0
+
+    def _lock_awb(self, src):
+        TestSourceBackend.locks += 1
+
+
+def test_gst_backend_settles_locks_and_delivers_frames_on_a_test_source():
+    backend = TestSourceBackend(width=642, height=8, fps=60, exposure_ns=2_000_000, gain=4.0)
+    backend.pipeline = TEST_SRC.format(extra="")
+    cam = C.Camera(backend)
     try:
-        C.Camera(C.GStreamerBackend(width=1280, height=720, fps=60, exposure_ns=2_000_000, gain=4.0))
-        raise AssertionError("Camera started without a camera")
-    except RuntimeError as e:
-        assert "no fallback" in str(e)
+        frames, last = [], 0
+        while len(frames) < 10:
+            f = cam.read_latest(newer_than=last, timeout=2.0)
+            assert f is not None, "no frame from the test source"
+            frames.append(f)
+            last = f.seq
     finally:
-        C.cv2.VideoCapture = saved
-    assert len(calls) == 1 and calls[0][1] == cv2.CAP_GSTREAMER, calls      # no V4L2 / index-0 retry
+        cam.close()
+    awb = cam.settings["awb"]
+    assert TestSourceBackend.locks == 1 and cam.settings["backend"] == "gstreamer-gi", cam.settings
+    assert 1.0 <= awb["settle_s"] < 1.5 and abs(awb["rg_at_lock"] - 0x20 / 0x50) < 1e-9, awb   # R 0x20, G 0x50
+    for f in frames:
+        assert f.image.shape == (8, 642, 3) and (f.image == (0xC0, 0x50, 0x20)).all() and not f.image.flags.writeable
+    json.dumps(cam.settings)                                         # goes into the run header as is
+    SEEN["gst_frames"] += len(frames)
+    print(f"    test source: settled after {awb['settle_s']:.2f} s ({awb['frames']} frames), lock called once, "
+          f"{len(frames)} frames 8x642 decoded exactly (rows padded to 1928 bytes)")
+
+
+def test_no_silent_fallback_when_the_pipeline_does_not_open_or_gives_no_frames():
+    cases = {"no such element": "nosuchelement name=src ! appsink name=sink",
+             "elements not named": "videotestsrc ! appsink",
+             "no frames": TEST_SRC.format(extra="num-buffers=0 ")}
+    for name, pipe in cases.items():
+        backend = C.GStreamerBackend(width=642, height=8, fps=60, exposure_ns=2_000_000, gain=4.0)
+        backend.pipeline = pipe
+        t0 = time.monotonic()
+        try:
+            C.Camera(backend)
+            raise AssertionError(f"{name}: Camera started without a camera")
+        except RuntimeError as e:
+            assert "no fallback" in str(e), (name, e)
+        assert backend._pipe is None and time.monotonic() - t0 < 6.5, name   # torn down, no endless retry
+    # the real awblock lock must read back; a source that ignores it fails
+    class Ignores:
+        def set_property(self, k, v):
+            pass
+
+        def get_property(self, k):
+            return False
+    try:
+        C.GStreamerBackend._lock_awb(Ignores())
+        raise AssertionError("an ignored lock passed")
+    except RuntimeError:
+        pass
 
 
 def test_zz_preconditions():
     assert SEEN["frames"] > 0 and SEEN["reads"] > 0 and len(SEEN["ball_positions"]) > 1, SEEN
-    print(f"    frames {SEEN['frames']}, reads {SEEN['reads']}, distinct ball positions {len(SEEN['ball_positions'])}")
+    assert SEEN["settled"] > 0 and SEEN["not_settled"] > 0 and SEEN["gst_frames"] > 0, SEEN
+    print(f"    frames {SEEN['frames']}, reads {SEEN['reads']}, distinct ball positions {len(SEEN['ball_positions'])}, "
+          f"settled traces {SEEN['settled']}, unsettled controls {SEEN['not_settled']}, Gst frames {SEEN['gst_frames']}")
 
 
 if __name__ == "__main__":
