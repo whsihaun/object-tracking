@@ -114,7 +114,12 @@ class FakeBackend(Backend):
 
     Frame k shows the ball at path(k / fps). With pace=True frames come at fps on the monotonic
     clock, like a camera; with pace=False each read returns at once. `truth[k]` = (t, u, v).
+    Noise: NOISE_BANK Gaussian frames drawn from `seed` at open(), one picked per frame and added with
+    saturating uint8 add / subtract (= clip(img + noise)); drawing fresh noise for every 1280x720
+    frame took 68 ms on the Orin, too slow for 60 fps.
     """
+
+    NOISE_BANK = 8
 
     def __init__(self, *, width: int = 1280, height: int = 720, fps: float = 60.0,
                  path: Optional[Callable[[float], tuple]] = None, radius_px: float = 12.0,
@@ -129,9 +134,17 @@ class FakeBackend(Backend):
         self._t0 = None
 
     def open(self) -> dict:
+        self._board = np.empty((self.height, self.width, 3), np.uint8)
+        self._board[:] = BOARD_BGR
+        self._noise = []
+        if self.noise_std > 0:
+            for _ in range(self.NOISE_BANK):
+                n = np.rint(self._rng.normal(0.0, self.noise_std, self._board.shape))
+                self._noise.append((np.clip(n, 0, 255).astype(np.uint8), np.clip(-n, 0, 255).astype(np.uint8)))
         self._t0 = time.monotonic()
         return {"backend": "fake", "width": self.width, "height": self.height, "fps": self.fps,
-                "radius_px": self.radius_px, "noise_std": self.noise_std, "seed": self.seed}
+                "radius_px": self.radius_px, "noise_std": self.noise_std, "noise_bank": len(self._noise),
+                "seed": self.seed}
 
     def read(self) -> Optional[np.ndarray]:
         if self.n_frames is not None and self._k >= self.n_frames:
@@ -141,14 +154,13 @@ class FakeBackend(Backend):
         if self.pace:
             time.sleep(max(0.0, self._t0 + t - time.monotonic()))
         u, v = self.path(t)
-        img = np.empty((self.height, self.width, 3), np.uint8)
-        img[:] = BOARD_BGR
+        img = self._board.copy()
         s = 4                                              # draw with 1/16 px precision
         cv2.circle(img, (round(u * 2 ** s), round(v * 2 ** s)), round(self.radius_px * 2 ** s), BALL_BGR,
                    -1, cv2.LINE_AA, s)
-        if self.noise_std > 0:
-            noisy = img.astype(np.float32) + self._rng.normal(0.0, self.noise_std, img.shape)
-            img = np.clip(np.rint(noisy), 0, 255).astype(np.uint8)
+        if self._noise:
+            plus, minus = self._noise[int(self._rng.integers(len(self._noise)))]
+            img = cv2.subtract(cv2.add(img, plus), minus)  # plus and minus never overlap: exact clip(img + n)
         self.truth.append((t, u, v))
         self._k += 1
         return img
@@ -165,6 +177,7 @@ class Camera:
         self._seq = 0
         self._read_seq = 0
         self.dropped = 0                          # frames replaced before they were read
+        self.dropped_at_read = 0                  # `dropped` when the last read_latest() returned a frame
         self.failures = 0                         # failed reads
         self.fps = 0.0
         self._running = True
@@ -207,6 +220,7 @@ class Camera:
             if f is None or f.seq <= newer_than:
                 return None
             self._read_seq = max(self._read_seq, f.seq)
+            self.dropped_at_read = self.dropped   # same lock: exactly the frames before f that nobody read
             return f
 
     @property
