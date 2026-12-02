@@ -103,9 +103,10 @@ class GStreamerBackend(Backend):
             self._cap.release()
 
 
-# Orange ball on a white board (docs/design/02 2026-11-25). BGR; hue about 15 of 180 in OpenCV HSV.
+# Orange ball on a white board (docs/design/02 2026-11-25). BGR. The ball is not saturated
+# (HSV 13 / 233 / 230), like a correctly exposed frame: saturated pixels never count as ball (06 section 2).
 BOARD_BGR = (235, 235, 235)
-BALL_BGR = (0, 140, 255)
+BALL_BGR = (20, 110, 230)
 
 
 class FakeBackend(Backend):
