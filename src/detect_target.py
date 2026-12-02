@@ -131,9 +131,17 @@ def detect(img: np.ndarray, cfg: TargetConfig, roi: Optional[Sequence[int]] = No
     mask, (ox, oy) = ball_mask(img, cfg, roi)
     if mask is None:
         return None
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    # SIMPLE drops the middle points of straight runs: same polygon, same area and hull, fewer points
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     best, n = None, 0
+    min_own_area = 0.5 * cfg.min_solidity * cfg.min_area_px
     for c in contours:
+        own_area = cv2.contourArea(c)
+        # skip what cannot pass before the hull (a dark, busy frame had 1100 contours, 2026-12-02):
+        # hull >= contour, so own_area > max_area fails the hull area check; solidity >= min_solidity
+        # with hull >= 0.5 * min_area needs own_area >= 0.5 * min_solidity * min_area
+        if own_area > cfg.max_area_px or own_area < min_own_area:
+            continue
         hull = cv2.convexHull(c)
         hull_area = cv2.contourArea(hull)
         # cheap pre-filter on the polygon area (it runs through boundary pixel centres, so it is a
@@ -142,7 +150,7 @@ def detect(img: np.ndarray, cfg: TargetConfig, roi: Optional[Sequence[int]] = No
             continue
         perimeter = cv2.arcLength(hull, True)
         circ = 4.0 * math.pi * hull_area / (perimeter * perimeter)
-        solidity = cv2.contourArea(c) / hull_area
+        solidity = own_area / hull_area
         if circ < cfg.min_circularity or solidity < cfg.min_solidity:
             continue
         x, y, bw, bh = cv2.boundingRect(hull)

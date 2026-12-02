@@ -227,6 +227,73 @@ def test_rejects_bad_settings_and_inputs():
             pass
 
 
+def reference_detect(img, cfg):
+    """The detector without its speed-ups (every contour gets a hull, CHAIN_APPROX_NONE)."""
+    mask, _ = D.ball_mask(img, cfg)
+    best, n = None, 0
+    for c in cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
+        hull = cv2.convexHull(c)
+        ha = cv2.contourArea(hull)
+        if ha <= 0 or ha > cfg.max_area_px or ha < 0.5 * cfg.min_area_px:
+            continue
+        circ, sol = 4 * math.pi * ha / cv2.arcLength(hull, True) ** 2, cv2.contourArea(c) / ha
+        if circ < cfg.min_circularity or sol < cfg.min_solidity:
+            continue
+        x, y, bw, bh = cv2.boundingRect(hull)
+        filled = np.zeros((bh, bw), np.uint8)
+        cv2.drawContours(filled, [hull], -1, 255, cv2.FILLED, offset=(-x, -y))
+        m = cv2.moments(filled, binaryImage=True)
+        if cfg.min_area_px <= m["m00"] <= cfg.max_area_px:
+            n += 1
+            if best is None or m["m00"] > best[0]:
+                best = (m["m00"], x + m["m10"] / m["m00"], y + m["m01"] / m["m00"], circ, sol)
+    return best, n
+
+
+def test_speed_ups_do_not_change_results():
+    rng = np.random.default_rng(42)
+    cfgs = (D.ASSUMED, dataclasses.replace(D.ASSUMED, min_area_px=20.0, min_solidity=0.3))
+    compared = found = 0
+    for k in range(120):
+        img = np.empty((360, 640, 3), np.uint8)
+        img[:] = C.BOARD_BGR
+        for _ in range(int(rng.integers(0, 4))):
+            disc(img, rng.uniform(0, 640), rng.uniform(0, 360), rng.uniform(1, 45), C.BALL_BGR)
+        for _ in range(int(rng.integers(0, 3))):
+            disc(img, rng.uniform(0, 640), rng.uniform(0, 360), rng.uniform(2, 6), LASER_GLOW_BGR)
+        for _ in range(int(rng.integers(0, 200))):
+            cv2.circle(img, (int(rng.integers(0, 640)), int(rng.integers(0, 360))), int(rng.integers(0, 3)), C.BALL_BGR, -1)
+        img = np.clip(np.rint(img + rng.normal(0.0, 3.0, img.shape)), 0, 255).astype(np.uint8)
+        for cfg in cfgs:
+            d, (ref, n) = run(img, cfg), reference_detect(img, cfg)
+            assert (d is None) == (ref is None), (k, d, ref)
+            if d is not None:
+                assert (d.area_px, d.u, d.v, d.candidates) == (ref[0], ref[1], ref[2], n), (k, d, ref, n)
+                assert abs(d.circularity - ref[3]) < 1e-9 and abs(d.solidity - ref[4]) < 1e-9, (k, d, ref)
+                found += 1
+            compared += 1
+    assert found > 50, found
+    print(f"    {compared} random scenes: speed-ups give identical results ({found} with a ball, exact floats)")
+
+
+def test_busy_scene_with_many_small_blobs():
+    rng = np.random.default_rng(0)
+    def specks(im):
+        for _ in range(1500):
+            cv2.circle(im, (int(rng.integers(0, 1280)), int(rng.integers(0, 720))), int(rng.integers(1, 3)), C.BALL_BGR, -1)
+    img = scene(balls=[(640.4, 360.6, 20.0)], shapes=[specks])
+    times = []
+    for _ in range(30):
+        t0 = time.perf_counter()
+        d = D.detect(img, D.ASSUMED)
+        times.append((time.perf_counter() - t0) * 1e3)
+    # specks touching the ball's edge widen its hull (0.47 px here); accuracy is checked by the tests above
+    assert d is not None and err(d, 640.4, 360.6) < 1.0 and d.candidates == 1, d
+    assert np.mean(times) < 1000 / 60, np.mean(times)
+    print(f"    1500 orange specks + a ball: found the ball ({err(d, 640.4, 360.6):.3f} px), "
+          f"mean {np.mean(times):.2f} ms, max {np.max(times):.2f} ms")
+
+
 def test_detection_time_at_720p():
     img = scene(balls=[(640.4, 360.6, 20.0)])
     for roi, n in ((None, 100), ((540, 260, 740, 460), 300)):
