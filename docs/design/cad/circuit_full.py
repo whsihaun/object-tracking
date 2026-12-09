@@ -103,10 +103,19 @@ def jetson_bcm():
     return {t[3]: t[4] for t in mod.JETSON_ORIN_NX_PIN_DEFS}
 
 
+# T-Cobbler Plus V2.2 silk by header pin, copied from the student's photo (2026-12-09); circuit_breadboard.py
+# checks it against PI_HEADER
+TB_SILK = {1: "+3.3V", 2: "+5V", 3: "P02(SDA1)", 4: "+5V", 5: "P03(SCL1)", 6: "GND", 7: "P04(CLK0)",
+           8: "(TXD)P14", 9: "GND", 10: "(RXD)P15", 11: "P17", 12: "P18", 13: "P27", 14: "GND", 15: "P22",
+           16: "P23", 17: "3.3V", 18: "P24", 19: "P10(MOSI)", 20: "GND", 21: "P09(MISO)", 22: "P25",
+           23: "P11(SCLK)", 24: "(CE0)P08", 25: "GND", 26: "(CE1)P07", 27: "DAT(IDSD)", 28: "(IDSC)CLK",
+           29: "P05", 30: "GND", 31: "P06", 32: "P12", 33: "P13", 34: "GND", 35: "P19", 36: "P16", 37: "P26",
+           38: "P20", 39: "GND", 40: "P21"}
+
+
 def tboard_silk(pin):
-    """Name printed on a T-cobbler next to a header pin (BCM style; products vary: GPIO6 / #6 / G6)."""
-    name, kind = PI_HEADER[pin]
-    return {"3v3": "3V3", "5v": "5V", "gnd": "GND"}.get(kind, {3: "SDA", 5: "SCL"}.get(pin, name.split(" ")[0]))
+    """Name printed on the T-Cobbler Plus V2.2 next to a header pin (student's photo 2026-12-09)."""
+    return TB_SILK[pin]
 
 
 # ---------------- calculations ----------------
@@ -174,8 +183,8 @@ def check_values(c):
 PARTS = {
     "J1": ("jetson", "Jetson Orin Nano 개발자 키트", True), "J2": ("jetson", "IMX219 130°", True),
     "J3": ("jetson", "15↔22 핀 FFC", True), "J4": ("jetson", "T형 GPIO 확장 보드 + 리본", True),
-    "J5": ("jetson", "풀사이즈 브레드보드 (메인)", True), "J6": ("jetson", "9 V 1 A 어댑터 (서보)", True),
-    "J7": ("jetson", "YwRobot 545043 (서보)", True), "J8": ("jetson", "작은 브레드보드", True),
+    "J5": ("jetson", "400 구멍 브레드보드 (레이저 · arm)", True), "J6": ("jetson", "9 V 1 A 어댑터 (서보)", True),
+    "J7": ("jetson", "YwRobot 545043 (서보)", True), "J8": ("jetson", "400 구멍 브레드보드 (서보 전원)", True),
     "J9": ("jetson", "9 V 1 A 어댑터 (레이저 · arm)", True), "J10": ("jetson", "YwRobot 545043 (레이저 · arm)", True),
     "J11": ("jetson", "PCA9685 #1", False), "J12": ("jetson", "MG90S pan", True), "J13": ("jetson", "MG90S tilt", True),
     "J14": ("jetson", "레이저 모듈", False), "Q1": ("jetson", "MPS2222A", True),
@@ -183,10 +192,11 @@ PARTS = {
     "R4a": ("jetson", "1 kΩ", True), "R4b": ("jetson", "1 kΩ", True),
     "R5a": ("jetson", "39 kΩ", True), "R5b": ("jetson", "30 kΩ", True),
     "P1": ("mover", "Raspberry Pi 3B", True), "P2": ("mover", "T형 GPIO 확장 보드 + 리본", True),
-    "P3": ("mover", "풀사이즈 브레드보드", True), "P4": ("mover", "9 V 1 A 어댑터", True),
+    "P3": ("mover", "400 구멍 브레드보드 (서보 전원)", True), "P4": ("mover", "9 V 1 A 어댑터", True),
     "P5": ("mover", "YwRobot 545043", True), "P6": ("mover", "PCA9685 #2", False),
     "P7": ("mover", "MG90S 어깨", True), "P8": ("mover", "MG90S 팔꿈치", True),
     "P9": ("mover", "빨간 LED (다리 2 개)", True), "P10": ("mover", "LED 저항 220 Ω", True),
+    "J15": ("jetson", "400 구멍 브레드보드 (T형 보드)", True), "P11": ("mover", "400 구멍 브레드보드 (T형 보드)", True),
 }
 # parts-list.md row name -> groups of drawn ids (one group per counted unit). Rows not here must be NON_ELECTRICAL.
 PARTS_MAP = {
@@ -205,8 +215,7 @@ PARTS_MAP = {
     "동기 LED (다리 2 개)": [("P9",)],
     "동기 LED 저항 220 Ω": [("P10",)],
     "T형 GPIO 확장 보드 + 리본 케이블": [("J4",), ("P2",)],
-    "풀사이즈 브레드보드": [("J5",), ("P3",)],
-    "작은 브레드보드": [("J8",)],
+    "400 구멍 브레드보드": [("J5",), ("J8",), ("J15",), ("P3",), ("P11",)],
 }
 WIRE_ROW = "점퍼선 (수-수 · 암-수 등)"     # every drawn wire
 NON_ELECTRICAL = {
@@ -690,11 +699,11 @@ def draw_jetson(v):
     # J6 + J7 on J8: servo power
     ax.add_patch(FancyBboxPatch((13.0, 18.2), 10.4, 5.2, boxstyle="round,pad=0.02,rounding_size=0.15",
                                 fc="#f7f7f2", ec="#9a9a9a", lw=1.2, zorder=0.5))
-    txt(ax, 16.1, 23.1, "J8 작은 브레드보드 (서보 전원 받침 — YwRobot 두 개를 한 판 레일에 꽂지 않음)", fs=7.4,
+    txt(ax, 16.1, 23.1, "J8 400 구멍 브레드보드 (서보 전원, J15 와 붙임 — YwRobot 두 개를 한 판에 꽂지 않음)", fs=7.4,
         fontweight="bold")
     reg("J8")
     rail(ax, "J8", "SGND", 22.4, 15.8, 23.2, INK, "− GND 레일", 17.2)
-    rail(ax, "J8", "S5V", 19.2, 15.8, 23.2, RED, "+5 V 서보 레일 (J7 점퍼 5 V)", 17.2)
+    rail(ax, "J8", "S5V", 19.2, 15.8, 23.2, RED, "+5 V 서보 레일 (왼쪽 · J7 왼쪽 점퍼 5 V)", 17.2)
     adapter(ax, "J6", 9.6, 21.3, "9 V 1 A 어댑터")
     ywrobot(ax, "J7", 13.2, 18.4, 2.6, 4.8, "YwRobot\n(서보)", "", (14.5, 20.5, "전원 버튼\n= 젯슨 쪽\n서보 차단"),
             {"P": (15.8, 19.2, "#f28b8b"), "N": (15.8, 22.4, "#888888")}, jack_y=21.9)
@@ -703,12 +712,12 @@ def draw_jetson(v):
     # J5 main breadboard with J10 laser / arm YwRobot on its rails
     ax.add_patch(FancyBboxPatch((3.8, 2.2), 18.2, 13.1, boxstyle="round,pad=0.02,rounding_size=0.15",
                                 fc="#f7f7f2", ec="#9a9a9a", lw=1.2, zorder=0.5))
-    txt(ax, 7.0, 15.05, "J5 메인 브레드보드 (풀사이즈) — 레일 4 줄 모두 J10 전원 (arm 버튼 뒤)", fs=7.6, fontweight="bold")
+    txt(ax, 7.0, 15.05, "J5 400 구멍 브레드보드 (레이저 · arm) — 레일 4 줄 모두 J10 전원 (arm 버튼 뒤)", fs=7.6, fontweight="bold")
     reg("J5")
     rail(ax, "J5", "TGND", 14.7, 6.6, 21.8, INK, "− GND 레일", 16.2)
-    rail(ax, "J5", "T3V3", 13.6, 6.6, 21.8, ORANGE, "+3.3 V_ARM 레일 (J10 위쪽 점퍼 3.3 V)", 16.2)
+    rail(ax, "J5", "T3V3", 13.6, 6.6, 21.8, ORANGE, "+3.3 V_ARM 레일 (오른쪽 · J10 오른쪽 점퍼 3.3 V)", 16.2)
     rail(ax, "J5", "BGND", 4.0, 6.6, 21.8, INK, "− GND 레일", 15.0)
-    rail(ax, "J5", "B5V", 2.9, 6.6, 21.8, RED, "+5 V_L 레일 (J10 아래쪽 점퍼 5 V) → 레이저", 7.0)
+    rail(ax, "J5", "B5V", 2.9, 6.6, 21.8, RED, "+5 V_L 레일 (왼쪽 · J10 왼쪽 점퍼 5 V) → 레이저", 7.0)
     adapter(ax, "J9", 0.4, 7.4, "9 V 1 A 어댑터")
     ywrobot(ax, "J10", 4.0, 2.4, 2.6, 12.7, "YwRobot\n(레이저\n· arm)",
             "\n\n9 V → 5 V\n· 3.3 V\n\n출력\n< 700 mA",
@@ -730,15 +739,16 @@ def draw_jetson(v):
     txt(ax, 9.2, 6.3, "R5 = 69 kΩ\n풀다운\n(> 50 kΩ)", fs=6.4, ha="center", color=GRAY)
 
     # J4 T-board
-    jb = jetson_bcm() or {}
-    tboard(ax, "J4", 13.2, 6.0, 4.2, 6.4, "T형 GPIO 보드",
-           {"p6": (17.4, 11.6, "6 · GND", "right"), "p5": (17.4, 10.4, "5 · SCL", "right"),
-            "p3": (17.4, 9.8, "3 · SDA", "right"), "p1": (17.4, 9.2, "1 · 3V3", "right"),
-            "p31": (13.2, 8.6, f"31 · GPIO{jb.get(31, 6)}", "left"), "p30": (14.2, 6.0, "30 · GND", "bottom")},
+    sk = tboard_silk
+    tboard(ax, "J4", 13.2, 6.0, 4.2, 6.4, "T형 보드 (J15 빵판에)",
+           {"p6": (17.4, 11.6, f"6 · {sk(6)}", "right"), "p5": (17.4, 10.4, f"5 · {sk(5)}", "right"),
+            "p3": (17.4, 9.8, f"3 · {sk(3)}", "right"), "p1": (17.4, 9.2, f"1 · {sk(1)}", "right"),
+            "p31": (13.2, 8.6, f"31 · {sk(31)}", "left"), "p30": (14.2, 6.0, f"30 · {sk(30)}", "bottom")},
            rib=(15.3, 12.4))
-    ax.text(15.3, 8.35, "리본 = J1 헤더 그대로\n왼쪽 숫자 = 헤더 핀 번호\n오른쪽 = T형 실크 (가정)\n나머지 34 핀 비움",
+    reg("J15")                                   # board under J4 (breadboard_jetson.png)
+    ax.text(15.3, 8.35, "리본 = J1 헤더 그대로\n왼쪽 숫자 = 헤더 핀 번호\n오른쪽 = T형 실크 (사진)\n나머지 34 핀 비움",
             fontsize=6.3, ha="center", va="top", color=GRAY, zorder=3)
-    txt(ax, 8.6, 16.45, "J4 40 핀 리본 (빨간 줄 = 1 번 핀 쪽, 꽂기 전 확인)", fs=7, fontweight="bold", color="#666666")
+    txt(ax, 8.6, 16.45, "J4 40 핀 무지개 리본 (갈색 가장자리 = 1 번 핀, 꽂기 전 확인)", fs=7, fontweight="bold", color="#666666")
 
     # laser switch (right part of J5)
     npn(ax, "Q1", (19.0, 6.8))
@@ -800,15 +810,15 @@ def draw_jetson(v):
          "• PCA9685 = Adafruit 호환 배치, 단자대 GND = 제어 GND\n• 레이저 2 선 · 5 V · ≤ 40 mA (라벨 확인 전)\n"
          "• YwRobot 버튼이 눌린 상태 유지 · 두 레일 함께 차단\n  (멀티미터로 확인)\n"
          "• 시프터 유지 저항 하한 3.5 kΩ (4 kΩ − 0.5 kΩ)\n• PCA9685 출력 HIGH ≥ 3.0 V, 소스 ≤ 10 mA\n"
-         "• T형 실크 = BCM 이름 (제품마다 GPIO6 · #6 · G6)\n• 카메라 = CAM0, YwRobot 레일 위 · 아래 배정"),
+         "• 카메라 = CAM0, YwRobot 레일 왼쪽 · 오른쪽 배정\n• 빵판 · T형 배치 = breadboard_jetson.png"),
         ("주의",
          "• 순서: 젯슨 켬 → 프로그램 → arm 버튼 ON.\n  끌 때는 arm OFF → 젯슨 끔 (다른 전원 3.3 V 가\n  꺼진 젯슨 핀으로 가지 않게)\n"
          "• 젯슨 3.3 V · 5 V 핀을 J5 레일에 잇지 않음\n• ch15 는 레이저 전용, 전 채널 일괄 쓰기 금지\n"
          "• 프로그램이 죽어도 PCA9685 는 출력 유지\n  → 감시 스크립트가 ch15 OFF, 최후는 arm 버튼\n"
          "• 첫 시험은 레이저 대신 LED (§8)"),
         ("번호 ↔ 부품 목록",
-         "J1 오린 (목록 밖) · J2 카메라 · J3 CSI 케이블\nJ4 T형 보드 + 리본 · J5 풀사이즈 브레드보드\n"
-         "J6 + J7 9 V 어댑터 + YwRobot (서보)\nJ8 작은 브레드보드\nJ9 + J10 9 V 어댑터 + YwRobot (레이저 · arm)\n"
+         "J1 오린 (목록 밖) · J2 카메라 · J3 CSI 케이블\nJ4 T형 보드 + 리본 · J5 · J8 · J15 400 구멍 빵판\n"
+         "J6 + J7 9 V 어댑터 + YwRobot (서보)\nJ15 = J4 받침 (J8 옆에 붙임)\nJ9 + J10 9 V 어댑터 + YwRobot (레이저 · arm)\n"
          "J11 PCA9685 #1 · J12 · J13 MG90S\nJ14 레이저 · Q1 MPS2222A\nR1 · R3 1 kΩ · R4a/b 1 kΩ ‖ 1 kΩ\nR2 39 kΩ · R5a/b 39 kΩ + 30 kΩ"),
     ], (0.4, 9.6, 19.2, 28.6, 37.6))
     return fig
@@ -836,25 +846,27 @@ def draw_mover(v):
 
     ax.add_patch(FancyBboxPatch((3.8, 3.0), 18.2, 10.6, boxstyle="round,pad=0.02,rounding_size=0.15",
                                 fc="#f7f7f2", ec="#9a9a9a", lw=1.2, zorder=0.5))
-    txt(ax, 7.0, 13.35, "P3 풀사이즈 브레드보드 (표적기 쪽) — 위 레일 = P5 서보 전원", fs=7.6, fontweight="bold")
+    txt(ax, 7.0, 13.35, "P3 400 구멍 브레드보드 (표적기 쪽, P11 과 붙임) — 왼쪽 레일 = P5 서보 전원", fs=7.6, fontweight="bold")
     reg("P3")
     rail(ax, "P3", "TGND", 12.6, 6.6, 21.8, INK, "− GND 레일", 16.6)
-    rail(ax, "P3", "T5V", 11.6, 6.6, 21.8, RED, "+5 V 서보 레일 (P5 점퍼 5 V)", 16.6)
-    txt(ax, 7.0, 3.4, "아래 레일 2 줄은 쓰지 않음 (P5 아래쪽 점퍼 OFF) — Pi 3.3 V · 5 V 핀을 레일에 잇지 않음",
+    rail(ax, "P3", "T5V", 11.6, 6.6, 21.8, RED, "+5 V 서보 레일 (왼쪽 · P5 왼쪽 점퍼 5 V)", 16.6)
+    txt(ax, 7.0, 3.4, "오른쪽 레일 2 줄은 쓰지 않음 (P5 오른쪽 점퍼 OFF) — Pi 3.3 V · 5 V 핀을 레일에 잇지 않음",
         fs=6.8, color=GRAY)
     adapter(ax, "P4", 0.4, 7.4, "9 V 1 A 어댑터")
     ywrobot(ax, "P5", 4.0, 3.2, 2.6, 10.2, "YwRobot\n(서보)", "\n\n9 V → 5 V\n\n출력\n< 700 mA",
             (5.3, 5.6, "전원 버튼\n= 표적기\n서보 차단\n(비상 정지)"),
             {"N": (6.6, 12.6, "#888888"), "P": (6.6, 11.6, "#f28b8b")}, jack_y=8.0)
 
-    tboard(ax, "P2", 12.0, 5.6, 4.6, 4.8, "T형 GPIO 보드",
-           {"p6": (16.6, 9.8, "6 · GND", "right"), "p5": (16.6, 8.6, "5 · SCL", "right"),
-            "p3": (16.6, 8.0, "3 · SDA", "right"), "p1": (16.6, 7.4, "1 · 3V3", "right"),
-            "p11": (13.0, 5.6, "11 · GPIO17", "bottom"), "p9": (15.4, 5.6, "9 · GND", "bottom")},
+    sk = tboard_silk
+    tboard(ax, "P2", 12.0, 5.6, 4.6, 4.8, "T형 보드 (P11 빵판에)",
+           {"p6": (16.6, 9.8, f"6 · {sk(6)}", "right"), "p5": (16.6, 8.6, f"5 · {sk(5)}", "right"),
+            "p3": (16.6, 8.0, f"3 · {sk(3)}", "right"), "p1": (16.6, 7.4, f"1 · {sk(1)}", "right"),
+            "p11": (13.0, 5.6, f"11 · {sk(11)}", "bottom"), "p9": (15.4, 5.6, f"9 · {sk(9)}", "bottom")},
            rib=(14.3, 10.4))
-    ax.text(13.9, 9.7, "리본 = P1 헤더 그대로\n오른쪽 = T형 실크 (가정)\n나머지 34 핀 비움", fontsize=6.3,
+    reg("P11")                                   # board under P2 (breadboard_mover.png)
+    ax.text(13.9, 9.7, "리본 = P1 헤더 그대로\n오른쪽 = T형 실크 (사진)\n나머지 34 핀 비움", fontsize=6.3,
             ha="center", va="top", color=GRAY, zorder=3)
-    txt(ax, 8.6, 14.85, "P2 40 핀 리본 (빨간 줄 = 1 번 핀 쪽, 꽂기 전 확인)", fs=7, fontweight="bold", color="#666666")
+    txt(ax, 8.6, 14.85, "P2 40 핀 무지개 리본 (갈색 가장자리 = 1 번 핀, 꽂기 전 확인)", fs=7, fontweight="bold", color="#666666")
 
     res(ax, "P10", (13.0, 5.6), (13.0, 3.3), "220 Ω (띠 색)", (13.25, 4.45))
     part_box(ax, "P9", 11.6, -1.2, 5.6, 2.6, "", fc="#fdecec", ec=RED)
@@ -891,12 +903,12 @@ def draw_mover(v):
          "• 서보 2 개 정지 · 이동 전류는 YwRobot 700 mA 에\n  빠듯할 수 있음 → V+ ≥ 4.8 V 실측"),
         ("가정",
          "• PCA9685 #2 = Adafruit 호환 배치\n• LED 핀 11 · 9, 저항 220 Ω 은 띠 색으로만 읽음\n"
-         "• Pi 핀당 16 mA 이하 (흔히 인용되는 값)\n• T형 실크 = BCM 이름"),
+         "• Pi 핀당 16 mA 이하 (흔히 인용되는 값)\n• 빵판 · T형 배치 = breadboard_mover.png"),
         ("주의",
          "• 서보 전원은 P5 만, Pi 5 V 핀과 잇지 않음\n• V+ < 4.8 V 면 학교 「5V 3A 스텝다운」 으로 바꿈\n"
          "• LED 는 공 · 레이저 검출 영역 밖 (오린 쪽에서 가림)\n• 첫 구동은 sweep_first · 방향 확인 (handoff)"),
         ("번호 ↔ 부품 목록",
-         "P1 Pi 3B (목록 밖) · P2 T형 보드 + 리본\nP3 풀사이즈 브레드보드\nP4 + P5 9 V 어댑터 + YwRobot\n"
+         "P1 Pi 3B (목록 밖) · P2 T형 보드 + 리본\nP3 · P11 400 구멍 빵판 (P11 = P2 받침)\nP4 + P5 9 V 어댑터 + YwRobot\n"
          "P6 PCA9685 #2 · P7 · P8 MG90S\nP9 동기 LED · P10 LED 저항"),
     ], (0.4, 18.4, 25.2, 32.6, 39.8))
     return fig
