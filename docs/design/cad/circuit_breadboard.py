@@ -34,8 +34,13 @@ line is outermost, on the j side the - line is outermost (from the photo); MB102
 T-board J1 pins in column c and J2 pins in column g; Adafruit PCA9685 layout, turned 180 deg (servo headers
 up, terminal block down).
 
+LED test (2026-12-09, temporary): breadboard_jetson_ledtest.png = the Jetson drawing plus a 220 Ohm + LED from
+T-board pin 1 (3.3 V) to pin 6 (GND) on the strips W9 / W12 use; checked by check_led_test() with its own
+positive controls (led_test_controls()).
+
 Run: python3 docs/design/cad/circuit_breadboard.py
-  -> docs/design/images/breadboard_jetson.png, docs/design/images/breadboard_mover.png
+  -> docs/design/images/breadboard_jetson.png, docs/design/images/breadboard_mover.png,
+     docs/design/images/breadboard_jetson_ledtest.png
 """
 import copy
 import importlib.util
@@ -475,6 +480,90 @@ def positive_controls():
     return len(controls)
 
 
+# ---------------- LED test on the Jetson T-board (temporary parts, not in the build) ----------------
+# 2026-12-09: PCA9685 #1 is not seen on I2C bus 7 and its POWER LED stays dark. Before looking at the PCA9685
+# side, check that the ribbon and the T-board bring the Jetson's 3.3 V (pin 1) and GND (pin 6) to the strips
+# that W9 and W12 use. Drawn as a separate figure; the build layout and its checks stay as they are.
+LED_TEST = dict(
+    res="T2", led="T3", r_ohm=220.0,
+    vf=(1.8, 2.2),                 # assumption: red 5 mm LED forward voltage range
+    parts=[("T2", "res", {"a": "J15:d25", "b": "J15:g25"}),
+           ("T3", "led", {"A": "J15:i25", "K": "J15:i26"})],
+    wires=[("T1", "orange", "mm", "J15:b1", "J15:b25", "T형 1 번 +3.3V 줄 → T2 줄 (시험)"),
+           ("T4", "black", "mm", "J15:j26", "J15:i3", "LED 짧은 다리 줄 → T형 6 번 GND 줄 (시험)")],
+)
+LED_I_MAX_MA = 20.0                # 5 mm indicator LED continuous rating (typical datasheet value)
+
+
+def ledtest_layout(test):
+    lay = copy.deepcopy(JETSON)
+    lay["parts"] += copy.deepcopy(test["parts"])
+    lay["wires"] += copy.deepcopy(test["wires"])
+    return lay
+
+
+def check_led_test(test=None):
+    """Build + test parts: circuit_full nets unchanged (no short, placement rules), the resistor starts on the
+    strip W9 uses (T pin 1, 3.3 V), the LED short leg ends on the strip W12 uses (T pin 6, GND), nothing else
+    on the resistor-LED node, LED legs one pitch apart, current below the LED rating."""
+    test = LED_TEST if test is None else test
+    lay = ledtest_layout(test)
+    s = check_layout(lay)
+    uf, terms, _, _, boards = build(lay)
+    f = uf.find
+    R, D = test["res"], test["led"]
+    assert f(f"{R}.a") == f("J11.VCC") == f("J4.p1"), "test resistor is not on the 3.3 V strip of W9 (T-board pin 1)"
+    assert f(f"{D}.K") == f("J11.GND") == f("J4.p6"), "LED short leg is not on the GND strip of W12 (T-board pin 6)"
+    assert f(f"{R}.b") == f(f"{D}.A"), "LED long leg is not on the resistor's far end"
+    mid = {t for t in terms if f(t) == f(f"{R}.b")}
+    assert mid == {f"{R}.b", f"{D}.A"}, f"resistor-LED node holds more than the two leads: {sorted(mid)}"
+    legs = {pid: l for pid, _, l in test["parts"]}
+    pa, pk = (hole_xy(boards, legs[D][t]) for t in "AK")
+    assert math.dist(pa, pk) == 1.0, f"{D}: LED legs must sit one pitch apart"
+    i_ma = [(3.3 - v) / test["r_ohm"] * 1e3 for v in test["vf"]]
+    assert max(i_ma) < LED_I_MAX_MA, f"LED current up to {max(i_ma):.1f} mA"
+    return dict(s, i_ma=(min(i_ma), max(i_ma)), wires=len(test["wires"]), parts=len(test["parts"]))
+
+
+def led_test_controls():
+    def mut(fn):
+        t = copy.deepcopy(LED_TEST)
+        fn(t)
+        return lambda: check_led_test(t)
+
+    def wire_end(t, tag, i, loc):
+        for j, w in enumerate(t["wires"]):
+            if w[0] == tag:
+                w = list(w)
+                w[3 + i] = loc
+                t["wires"][j] = tuple(w)
+
+    def flip_led(t):
+        legs = t["parts"][1][2]
+        legs["A"], legs["K"] = legs["K"], legs["A"]
+
+    controls = [
+        ("LED turned around (i25 / i26 swapped)", mut(flip_led)),
+        ("3.3 V jumper from the 5 V half of row 1 (b1 -> i1)", mut(lambda t: wire_end(t, "T1", 0, "J15:i1"))),
+        ("3.3 V jumper into the LED row, resistor bypassed (d25 -> h25)", mut(lambda t: wire_end(t, "T1", 1, "J15:h25"))),
+        ("GND jumper one row off (i3 -> i4)", mut(lambda t: wire_end(t, "T4", 1, "J15:i4"))),
+        ("resistor lead under the T-board body (d25 -> d22)",
+         mut(lambda t: (t["parts"][0][2].update(a="J15:d22"), wire_end(t, "T1", 1, "J15:a22")))),
+        ("GND jumper into W12's hole (i3 -> j3)", mut(lambda t: wire_end(t, "T4", 1, "J15:j3"))),
+        ("extra jumper across the gap in row 25 (a25 -> j25, resistor shorted)",
+         mut(lambda t: t["wires"].append(("TX", "orange", "mm", "J15:a25", "J15:j25", "mistake")))),
+    ]
+    for label, fn in controls:
+        try:
+            fn()
+        except AssertionError as e:
+            print(f"LED test control caught: {label} -> {str(e)[:150]}")
+        else:
+            print(f"LED test control NOT caught: {label}")
+            sys.exit(1)
+    return len(controls)
+
+
 # ---------------- drawing primitives ----------------
 INK, GRAY = "#222222", "#6b6b6b"
 POS, DRAWN, LENGTHS = {}, set(), {}
@@ -614,7 +703,7 @@ def draw_board(ax, b, title, tints):
     DRAWN.add(b.bid)
 
 
-def draw_res(ax, pid, p0, p1, text=None, lpos=None, ha="left", z=6, to=None):
+def draw_res(ax, pid, p0, p1, text=None, lpos=None, ha="left", z=6, to=None, value=None):
     (x0, y0), (x1, y1) = p0, p1
     L = math.hypot(x1 - x0, y1 - y0)
     ux, uy = (x1 - x0) / L, (y1 - y0) / L
@@ -630,7 +719,7 @@ def draw_res(ax, pid, p0, p1, text=None, lpos=None, ha="left", z=6, to=None):
 
     ax.add_patch(Polygon([q(-body / 2, -w), q(body / 2, -w), q(body / 2, w), q(-body / 2, w)], closed=True,
                          fc="#e7d3a6", ec="#8a7650", lw=0.8, zorder=z + 0.2, joinstyle="round"))
-    for frac, colname in zip((-0.32, -0.16, 0.0, 0.33), BANDS[RES_VALUE[pid]]):
+    for frac, colname in zip((-0.32, -0.16, 0.0, 0.33), BANDS[RES_VALUE[pid] if value is None else value]):
         s = frac * body
         ax.add_patch(Polygon([q(s - 0.1, -w), q(s + 0.1, -w), q(s + 0.1, w), q(s - 0.1, w)], closed=True,
                              fc=rb.HEX[colname], ec="#444444", lw=0.3, zorder=z + 0.3))
@@ -881,6 +970,91 @@ def draw_led(ax, pid, x, y):
     DRAWN.add(pid)
 
 
+def draw_led_top(ax, pid, pa, pk, z=6.5):
+    """5 mm LED seen from above, standing in two holes one pitch apart: flat rim on the cathode (-) side."""
+    cx, cy = (pa[0] + pk[0]) / 2, (pa[1] + pk[1]) / 2
+    ux, uy = pk[0] - pa[0], pk[1] - pa[1]                     # unit vector anode -> cathode
+    th = np.linspace(0, 2 * np.pi, 80)
+    rim = [(cx + 1.05 * math.cos(t), cy + 1.05 * math.sin(t)) for t in th]
+    rim = [(x, y) for x, y in rim if (x - cx) * ux + (y - cy) * uy < 0.78]      # flat on the cathode side
+    ax.add_patch(Polygon(rim, closed=True, fc="#ff4d4d", ec="#8b1a1a", lw=1.0, alpha=0.62, zorder=z))
+    for p, s in ((pa, "+"), (pk, "−")):
+        ax.add_patch(Circle(p, 0.17, fc="#c8c8c8", ec="#555555", lw=0.6, zorder=z + 0.1))
+        T(ax, p[0] - 0.42, p[1], s, fs=7.0, color="#7a0000" if s == "+" else INK, ha="right", fontweight="bold",
+          z=z + 0.2)
+    DRAWN.add(pid)
+
+
+def draw_led_test(ax, boards, test, ts):
+    """Overlay of the temporary LED test on the Jetson figure: parts, wires, markers and the how-to box."""
+    b = boards["J15"]
+    x0, y0 = b.x0, b.y0
+    legs = {pid: {t: hole_xy(boards, l) for t, l in lg.items()} for pid, _, lg in test["parts"]}
+    R, D = test["res"], test["led"]
+    # yellow halo behind the test area so it reads as "added for the test"
+    ax.add_patch(FancyBboxPatch((x0 - 0.8, y0 - 26.8), 12.6, 2.6, boxstyle="round,pad=0,rounding_size=0.5",
+                                fc="#fff3b0", ec="#e0a800", lw=1.6, ls="--", alpha=0.55, zorder=1.3))
+    draw_res(ax, R, legs[R]["a"], legs[R]["b"], value=test["r_ohm"])
+    draw_led_top(ax, D, legs[D]["A"], legs[D]["K"])
+    routes = {"T1": dict(via=[(x0 - 1.4, y0 - 2.0), (x0 - 1.4, y0 - 24.0)], tags=(0.55,), lw=3.4),
+              "T4": dict(via=[(x0 + 12.5, y0 - 26.0), (x0 + 12.5, y0 - 2.4), (x0 + 10.0, y0 - 2.4)], tags=(0.45,),
+                         lw=3.4)}
+    for tag, col, kind, a, bb, role in test["wires"]:
+        pa, pb = hole_xy(boards, a), hole_xy(boards, bb)
+        pts = curve(pa, pb, via=routes[tag]["via"])
+        xs, ys = zip(*pts)
+        ax.plot(xs, ys, color="#ffd60a", lw=routes[tag]["lw"] + 6.0, alpha=0.55, zorder=7.9, solid_capstyle="round")
+        draw_wire(ax, pts, col, tag, lw=routes[tag]["lw"], tags_at=routes[tag]["tags"], z=8.6)
+        LENGTHS[tag] = path_len(pts)
+    # the two strips under test: rings on the free holes next to W9 and W12, numbered; names on the right
+    for loc, num, dxy in (("J15:b1", "①", (-0.05, 0.75)), ("J15:i3", "②", (0.95, 0.75))):
+        p = hole_xy(boards, loc)
+        ax.add_patch(Circle(p, 0.62, fc="none", ec="#e00000", lw=1.8, zorder=9.5))
+        T(ax, p[0] + dxy[0], p[1] + dxy[1], num, fs=7.6, color="#c00000", ha="center", fontweight="bold", z=13,
+          bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="#e00000", lw=0.8))
+    label(ax, x0 + 18.6, y0 + 0.9, "① b1 = 3.3 V 줄 (T형 1 번, W9 와 같은 줄)", fs=6.2, z=13, color="#b00000")
+    label(ax, x0 + 17.0, y0 - 1.2, "② i3 = GND 줄 (T형 6 번, W12 와 같은 줄)", fs=6.2, z=13, color="#b00000",
+          to=hole_xy(boards, "J15:i3"))
+    label(ax, x0 + 17.0, y0 - 24.0, f"T2 220 Ω (빨 빨 갈 금) d25–g25", fs=6.2,
+          to=((legs[R]["a"][0] + legs[R]["b"][0]) / 2 + 0.6, legs[R]["a"][1]), z=13)
+    label(ax, x0 + 17.0, y0 - 27.3, "T3 빨간 LED: 긴 다리 (+) i25 · 짧은 다리 (−) i26", fs=6.2,
+          to=(legs[D]["A"][0] + 0.9, legs[D]["A"][1] - 0.5), z=13)
+    label(ax, x0 + 17.0, y0 - 29.4, "  (테두리가 납작한 쪽 = 짧은 다리 = i26)", fs=5.8, z=13)
+    # how-to box in the free space right of the assembly text
+    bx, by = 121.4, 11.6
+    lo, hi = ts["i_ma"]
+    kw = dict(fs=8.8, dy=1.78)
+    yb = text_block(ax, bx, by, "LED 시험 (임시) — PCA9685 #1 이 버스 7 에 안 보일 때 첫 확인", [
+        "목적: 젯슨 3.3 V (1 번 핀) · GND (6 번 핀) 가 리본 · T형 보드를\n    지나 W9 · W12 가 꽂힌 줄까지 오는지 LED 로 봄",
+        "부품: 220 Ω 1 개 (남는 것) · 빨간 LED 1 개 · 수-수 점퍼 2 개",
+    ], **kw)
+    yb = text_block(ax, bx, yb - 1.0, "꽂는 순서 (젯슨 전원 끈 상태 권장)", [
+        "① T2 220 Ω: J15 d25 – g25 (가운데 홈 건넘)",
+        "② T3 LED: 긴 다리 (+) = i25, 짧은 다리 (−) = i26",
+        "③ T4 검정 점퍼: J15 j26 → i3 (T형 6 번 GND 줄, W12 옆)",
+        "④ T1 주황 점퍼: J15 b1 → b25 (T형 1 번 +3.3V 줄, W9 옆)",
+        "⑤ J7 · J10 버튼은 OFF 그대로 → 젯슨 켬 → LED 를 봄",
+    ], **kw)
+    yb = text_block(ax, bx, yb - 1.0, "판정", [
+        "• 켜짐 → 리본 · T형 보드 · 1 · 6 번 줄은 정상\n    → 다음은 W9 · W12 의 PCA9685 쪽 끝 (VCC · GND 핀) 사진",
+        "• 꺼짐 → 먼저 LED 방향 (긴 다리 = i25) · 다리가 구멍에 들어갔는지\n"
+        "    → 그래도 꺼지면 리본 방향 (갈색 = 1 번) · T형 위치 (+3.3V 실크 = c1)",
+    ], **kw)
+    yb = text_block(ax, bx, yb - 1.0, "주의", [
+        "• 1 번 줄 오른쪽 절반 (f1 ~ j1) = 젯슨 5 V → 아무것도 꽂지 않음",
+        "• T1 을 25 번 줄 오른쪽에 꽂으면 저항을 건너뜀 → LED · 핀 과전류",
+        f"• 전류 ≈ (3.3 − 1.8~2.2 V) / 220 Ω = {lo:.1f}~{hi:.1f} mA (LED Vf 는 가정)",
+        "• 끝나면 T1 ~ T4 를 뺌 — 조립도 (breadboard_jetson.png) 에 없는 부품",
+    ], **kw)
+    yb = text_block(ax, bx, yb - 1.0, "검사 (circuit_breadboard.py)", [
+        f"시험 부품을 더해도 circuit_full 단자 쌍 {ts['pairs']} 개의 「같은 넷인가」 가 그대로\n"
+        f"    (단락 없음) · 구멍 {ts['holes']} 개 · 양성 대조 {ts['controls']} 개 모두 잡힘",
+    ], **kw)
+    ax.add_patch(FancyBboxPatch((bx - 1.4, yb - 0.6), 45.0, by + 1.4 - (yb - 0.6),
+                                boxstyle="round,pad=0,rounding_size=0.6", fc="#fffbe6", ec="#e0a800", lw=1.6,
+                                zorder=0.9))
+
+
 def draw_inset(ax, x, y):
     """How an upright 400-hole board connects: a row strip of five, the centre gap, a rail line."""
     ax.add_patch(FancyBboxPatch((x - 1.0, y - 14.5), 56.0, 18.0, boxstyle="round,pad=0,rounding_size=0.6",
@@ -1072,16 +1246,19 @@ def legs_xy(lay, boards):
     return {pid: {t: hole_xy(boards, l) for t, l in legs.items()} for pid, _, legs in lay["parts"]}
 
 
-def draw_jetson(stats):
+def draw_jetson(stats, test=None, tstats=None):
+    """Build drawing; with `test` (LED_TEST) the same drawing plus the temporary LED test parts."""
     lay = JETSON
     boards = boards_of(lay)
-    uf = build(lay)[0]
+    tlay = ledtest_layout(test) if test else lay
+    uf = build(tlay)[0]
     fig, ax = frame(0, 166, -70, 39.5)
     POS.clear()
     DRAWN.clear()
     LENGTHS.clear()
-    heading(ax, 1, 37.8, "젯슨 쪽 빵판 조립도 v2 — 실물 부품 (400 구멍 빵판 · MB102 YwRobot · T-Cobbler Plus V2.2 · "
-            "무지개 리본) 기준",
+    title = ("젯슨 쪽 빵판 조립도 v2 — 실물 부품 (400 구멍 빵판 · MB102 YwRobot · T-Cobbler Plus V2.2 · 무지개 리본) 기준"
+             if not test else "젯슨 쪽 빵판 + LED 시험 (임시) — 조립도 v2 그대로에 시험 부품 T1 ~ T4 만 더함 (노란 표시)")
+    heading(ax, 1, 37.8, title,
             f"circuit_full_jetson.png 와 같은 회로 · 넷리스트 대조: circuit_full.py 단자 {stats['terms']} 개 · 단자 쌍 "
             f"{stats['pairs']} 개 모두 「같은 넷인가」 가 같음 · 꽂는 구멍 {stats['holes']} 개 · J8 + J15 = 학생 사진 "
             f"배치 그대로, J5 = 레이저 · arm 용 세 번째 판")
@@ -1089,8 +1266,8 @@ def draw_jetson(stats):
                ("Q1.B", "#c77dff"), ("Q1.C", "#7b2cbf"), ("R1a.b", "#dcc6f5"), ("R1b.b", "#9d4edd"),
                ("R3a.b", "#ffd6a5"), ("J5.B5V", "#d62828"),
                ("J11.VCC", "#f08c00"), ("J11.SDA", "#1f5fd6"), ("J11.SCL", "#f2c12e"), ("J8.S5V", "#d62828"),
-               ("J8.SGND", "#555555")]
-    tints = tints_for(lay, uf, boards, palette)
+               ("J8.SGND", "#555555"), ("T2.b", "#ff8fa3")]
+    tints = tints_for(tlay, uf, boards, palette)
     for bid, b in boards.items():
         draw_board(ax, b, lay["boards"][bid]["title"],
                    {k: v for k, v in tints.items() if k.startswith(f"{bid}:") or k in b.rails.values()})
@@ -1195,6 +1372,8 @@ def draw_jetson(stats):
         "• PCA9685 = Adafruit 배치 (양쪽 헤더 같음), 레이저 2 선 · 40 mA, 저항은 4 띠 기준 (5 띠면 resistor_bands.png)",
         f"• 점퍼선: 수-수 {n['mm'] + n['screw']} 개 (단자대 2 개 포함) · 암-수 {n['fm']} 개",
     ], fs=6.6, dy=1.3)
+    if test:
+        draw_led_test(ax, boards, test, tstats)
     return fig
 
 
@@ -1300,9 +1479,16 @@ def main():
     print(f"J2 row in column h: {check_even_col_h()} layouts still pass")
     n_pc = positive_controls()
     print(f"positive controls: {n_pc}/{n_pc} caught")
+    ts = check_led_test()
+    ts["controls"] = led_test_controls()
+    print(f"LED test: {ts['pairs']} pairs same-net answers unchanged, {ts['holes']} holes used, "
+          f"{ts['i_ma'][0]:.1f}-{ts['i_ma'][1]:.1f} mA; controls {ts['controls']}/{ts['controls']} caught")
     OUT.mkdir(exist_ok=True)
-    for name, fn, side in (("breadboard_jetson.png", draw_jetson, "jetson"), ("breadboard_mover.png", draw_mover, "mover")):
-        fig = fn(stats[side])
+    figs = (("breadboard_jetson.png", lambda: draw_jetson(stats["jetson"]), "jetson"),
+            ("breadboard_mover.png", lambda: draw_mover(stats["mover"]), "mover"),
+            ("breadboard_jetson_ledtest.png", lambda: draw_jetson(stats["jetson"], LED_TEST, ts), "jetson"))
+    for name, fn, side in figs:
+        fig = fn()
         n_parts = check_drawn(side)
         fig.savefig(OUT / name, dpi=110)
         plt.close(fig)
