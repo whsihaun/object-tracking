@@ -8,6 +8,9 @@ Mover side: Pi 3B + T-board + breadboard (YwRobot) + PCA9685 #2 (ch0 shoulder, c
 
 Basis: docs/parts-list.md (2026-12-01). Student requests 2026-12-01: build without buying the DPDT switch and
 the 2N7000 (agent options A1 + L2), draw every part separately, draw the mover side as its own figure.
+2026-12-09 (student approval 21:58, option X): the student holds no 1 kOhm resistor, so R1, R3 and the bleeder
+are built from the held 220 Ohm parts (R1 = R3 = 220 + 220 in series, bleeder = one 220). The PCA9685 output HIGH
+is now the NXP datasheet minimum (2.3 V), under which the old 1 kOhm base resistor no longer drives the base.
 Solid outline = confirmed part, dashed = assumed part or pinout. A dot is a connection; a crossing drawn with
 a white gap is not a connection.
 
@@ -44,10 +47,11 @@ PARTS_LIST = HERE.parents[1] / "parts-list.md"
 CFG = dict(
     # Jetson 40-pin header, BOARD numbers (pins 1 / 3 / 5 / 6 from 03 section 2, pin 31 = student 2026-11-21)
     j_pin_pca_vcc=1, j_pin_sda=3, j_pin_scl=5, j_pin_pca_gnd=6, j_pin_rail_gnd=30, j_pin_arm=31,
-    # laser switch: PCA9685 #1 ch15 -> R1 -> MPS2222A base, R2 base pull-down
-    pca_ch_laser=15, r1_base=1e3, r2_base_pd=39e3,
-    # arm sense: laser YwRobot 3.3 V rail -> R3 -> pin 31; R5 = 39 k + 30 k to GND; bleeder R4 = 1 k || 1 k on the rail
-    r3_arm_series=1e3, r4_bleed=(1e3, 1e3), r5_arm_pd=(39e3, 30e3),
+    # laser switch: PCA9685 #1 ch15 -> R1a + R1b (series) -> MPS2222A base, R2 base pull-down
+    pca_ch_laser=15, r1_base=(220.0, 220.0), r2_base_pd=39e3,
+    # arm sense: laser YwRobot 3.3 V rail -> R3a + R3b (series) -> pin 31; R5 = 39 k + 30 k to GND;
+    # bleeder R4 = one 220 on the rail. Series tuples are summed, the bleeder tuple is taken in parallel.
+    r3_arm_series=(220.0, 220.0), r4_bleed=(220.0,), r5_arm_pd=(39e3, 30e3),
     # Pi 40-pin header (sync LED pins 11 / 9 = agent proposal 2026-11-22, not decided)
     p_pin_pca_vcc=1, p_pin_sda=3, p_pin_scl=5, p_pin_pca_gnd=6, p_pin_led=11, p_pin_led_gnd=9,
     r_led=(220.0,),            # held, bands red-red-brown-gold read by the student, not measured (student 2026-12-01 18:18)
@@ -64,9 +68,17 @@ VCE_SAT_MAX = 0.3         # VCE(sat) max at IC 150 mA / IB 15 mA
 PD_MAX = 0.625            # total device dissipation at TA 25 C, TO-92
 I_LASER = 40e-3           # assumption: laser module label not read yet
 DRIVE_MARGIN = 1.5        # assumption: base current >= 1.5 x IC / hFE_min
-V_OH_PCA = 3.0            # assumption: PCA9685 output HIGH with VCC 3.3 V while sourcing about 2 mA
-R_PCA_SERIES = 220.0      # Adafruit guide: 220 Ohm in series with every PWM pin
-I_PCA_SRC_MAX = 10e-3     # assumption: PCA9685 output source rating 10 mA (NXP, at 5 V; not re-read)
+# NXP PCA9685 product data sheet Rev. 4 (16 April 2015), read 2026-12-09:
+#   Table 14 LED driver outputs: VOH min 2.3 V at IOH 10 mA, VDD 3.0 V (rows only for VDD 2.3 / 3.0 / 4.5 V)
+#   page 1: "totem pole with a 25 mA sink, 10 mA source capability at 5 V"; Table 13: IO(LEDn) max 25 mA
+#   Table 6: MODE2 default OUTDRV = 1 (totem pole), INVRT = 0 = Table 12 "optimum" for an external NPN driver
+V_OH_PCA = 2.3            # worst case: our VDD 3.3 V > 3.0 V and our current < 10 mA (assumption: VOH falls as IOH rises)
+V_OH_PCA_MAX = 3.3        # the output cannot rise above its VDD (Jetson 3.3 V pin)
+VBE_LOW = 0.6             # assumption: smallest VBE at a few mA of base current, for the largest source current
+R_PCA_SERIES = 220.0      # Adafruit guide: 220 Ohm in series with every PWM pin -> present in the base-current case
+R_PCA_SERIES_MIN = 0.0    # the student's module is not checked for that resistor -> absent in the max-current case
+I_PCA_SRC_MAX = 10e-3     # NXP page 1 (at 5 V) and Table 14 (VOH row at IOH 10 mA, VDD 3.0 V)
+P_RES_MAX = 0.125         # assumption: 1/8 W, the smallest held resistors (1/4 W parts have twice this)
 R3_MIN = 330.0            # parts-resistors section 4: keeps the current small if pin 31 is set as an output by mistake
 VF_RED = 2.0              # red LED forward voltage, typical value (not measured)
 I_PI_PIN_MAX = 16e-3      # Raspberry Pi per-pin figure commonly quoted (assumption, not checked)
@@ -120,7 +132,7 @@ def tboard_silk(pin):
 
 # ---------------- calculations ----------------
 def calc(c):
-    r3, r5 = c["r3_arm_series"], sum(c["r5_arm_pd"])
+    r1, r3, r5 = sum(c["r1_base"]), sum(c["r3_arm_series"]), sum(c["r5_arm_pd"])
     r4 = par(*c["r4_bleed"]) if c["r4_bleed"] else math.inf
     v = {}
     # arm ON: rail at 3.3 V drives pin 31 through R3 while the shifter (if there) holds LOW through R_TXB
@@ -133,10 +145,17 @@ def calc(c):
     v["arm_lo_nobleed"] = V33 * r5 / (r5 + R_TXB_MIN)
     v["arm_drive"] = V33 / r3
     v["bleed_ma"] = V33 / r4 * 1e3 if math.isfinite(r4) else 0.0
-    # laser switch: PCA9685 ch15 (VCC 3.3 V) -> 220 Ohm on board -> R1 -> base, R2 to GND
-    v["i_src"] = (V_OH_PCA - VBE_PESSIMISTIC) / (R_PCA_SERIES + c["r1_base"])
+    # laser switch: PCA9685 ch15 (VCC 3.3 V) -> 220 Ohm on board (if there) -> R1a + R1b -> base, R2 to GND.
+    # Smallest base current: lowest VOH, highest VBE, board resistor present. Largest source current: VOH = VDD,
+    # low VBE, board resistor absent.
+    v["i_src"] = (V_OH_PCA - VBE_PESSIMISTIC) / (R_PCA_SERIES + r1)
     v["i_b"] = v["i_src"] - VBE_PESSIMISTIC / c["r2_base_pd"]
     v["i_b_need"] = DRIVE_MARGIN * I_LASER / HFE_MIN
+    v["i_src_max"] = (V_OH_PCA_MAX - VBE_LOW) / (R_PCA_SERIES_MIN + r1)
+    # largest power in one resistor of each group (series parts share the current, bleeder parts the voltage)
+    v["p_r1"] = v["i_src_max"] ** 2 * max(c["r1_base"])
+    v["p_r3"] = (V33 / r3) ** 2 * max(c["r3_arm_series"])
+    v["p_r4"] = V33 ** 2 / min(c["r4_bleed"]) if c["r4_bleed"] else 0.0
     v["p_q"] = I_LASER * VCE_SAT_MAX
     v["led_ma"] = tuple((V33 - VF_RED) / r * 1e3 for r in c["r_led"])
     v["yw_l_ma"] = (I_LASER + V33 / r4 + V33 / r3) * 1e3 if math.isfinite(r4) else I_LASER * 1e3
@@ -164,13 +183,16 @@ def check_values(c):
     assert len(pp) == len(set(pp)), "a Pi header pin is used twice"
     r5 = sum(c["r5_arm_pd"])
     assert r5 > jc.R_PULL_MIN, f"pin 31 pull-down {r5:.0f} Ohm must exceed 50 kOhm (TXB0108)"
-    assert c["r3_arm_series"] >= R3_MIN, f"R3 {c['r3_arm_series']:.0f} Ohm below {R3_MIN:.0f} Ohm"
+    r3 = sum(c["r3_arm_series"])
+    assert r3 >= R3_MIN, f"R3 {r3:.0f} Ohm below {R3_MIN:.0f} Ohm"
     v = calc(c)
     assert v["arm_drive"] >= jc.I_DRIVE_MIN, f"arm drive {v['arm_drive'] * 1e3:.2f} mA below 2 mA"
     assert v["arm_hi"] >= jc.VIH_FRAC * V33, f"arm ON pin 31 {v['arm_hi']:.2f} V below VIH"
     assert v["arm_lo_min"] <= jc.VIL_FRAC * V33, f"arm OFF pin 31 {v['arm_lo_min']:.2f} V above VIL"
     assert v["i_b"] >= v["i_b_need"], f"base {v['i_b'] * 1e3:.2f} mA below {v['i_b_need'] * 1e3:.2f} mA"
-    assert v["i_src"] <= I_PCA_SRC_MAX, f"PCA9685 source {v['i_src'] * 1e3:.2f} mA above rating"
+    assert v["i_src_max"] <= I_PCA_SRC_MAX, f"PCA9685 source up to {v['i_src_max'] * 1e3:.2f} mA above 10 mA"
+    for k in ("p_r1", "p_r3", "p_r4"):
+        assert v[k] <= P_RES_MAX, f"{k} {v[k] * 1e3:.0f} mW above {P_RES_MAX * 1e3:.0f} mW"
     assert v["p_q"] <= PD_MAX, "MPS2222A dissipation above rating"
     for ma in v["led_ma"]:
         assert I_LED_MIN * 1e3 <= ma <= I_PI_PIN_MAX * 1e3, f"LED {ma:.1f} mA outside {I_LED_MIN * 1e3:.0f}..16 mA"
@@ -188,8 +210,8 @@ PARTS = {
     "J9": ("jetson", "9 V 1 A 어댑터 (레이저 · arm)", True), "J10": ("jetson", "YwRobot 545043 (레이저 · arm)", True),
     "J11": ("jetson", "PCA9685 #1", False), "J12": ("jetson", "MG90S pan", True), "J13": ("jetson", "MG90S tilt", True),
     "J14": ("jetson", "레이저 모듈", False), "Q1": ("jetson", "MPS2222A", True),
-    "R1": ("jetson", "1 kΩ", True), "R2": ("jetson", "39 kΩ", True), "R3": ("jetson", "1 kΩ", True),
-    "R4a": ("jetson", "1 kΩ", True), "R4b": ("jetson", "1 kΩ", True),
+    "R1a": ("jetson", "220 Ω", True), "R1b": ("jetson", "220 Ω", True), "R2": ("jetson", "39 kΩ", True),
+    "R3a": ("jetson", "220 Ω", True), "R3b": ("jetson", "220 Ω", True), "R4": ("jetson", "220 Ω", True),
     "R5a": ("jetson", "39 kΩ", True), "R5b": ("jetson", "30 kΩ", True),
     "P1": ("mover", "Raspberry Pi 3B", True), "P2": ("mover", "T형 GPIO 확장 보드 + 리본", True),
     "P3": ("mover", "400 구멍 브레드보드 (서보 전원)", True), "P4": ("mover", "9 V 1 A 어댑터", True),
@@ -208,8 +230,8 @@ PARTS_MAP = {
     "9 V 1 A 어댑터 + YwRobot 545043 브레드보드 전원 모듈": [("J6", "J7"), ("J9", "J10"), ("P4", "P5")],
     "레이저 모듈": [("J14",)],
     "MPS2222A": [("Q1",)],
-    "1 kΩ 저항": [("R1",), ("R3",)],
-    "1 kΩ 저항 2 개 병렬 (500 Ω)": [("R4a", "R4b")],
+    "220 Ω 저항 2 개 직렬 (440 Ω)": [("R1a", "R1b"), ("R3a", "R3b")],
+    "220 Ω 방전 저항": [("R4",)],
     "39 kΩ 저항": [("R2",)],
     "39 kΩ + 30 kΩ 직렬 (약 70 kΩ)": [("R5a", "R5b")],
     "동기 LED (다리 2 개)": [("P9",)],
@@ -245,15 +267,14 @@ WIRES = {
         ("i2c", "J4.p3", "J11.SDA", []), ("3v3", "J4.p1", "J11.VCC", []),
         # common ground: Jetson pin 30 -> lower GND rail
         ("gnd", "J4.p30", "J5.BGND@14.2", []),
-        # arm sense: bleeder on the 3.3 V rail, R3 to pin 31, R5a + R5b to GND
-        ("plug", "R4a.a", "J5.T3V3@7.3", []), ("plug", "R4a.b", "J5.TGND@7.3", []),
-        ("plug", "R4b.a", "J5.T3V3@8.1", []), ("plug", "R4b.b", "J5.TGND@8.1", []),
-        ("plug", "R3.a", "J5.T3V3@11.4", []),
-        ("sig", "J4.p31", "R3.b", []),
-        ("plug", "R3.b", "R5a.a", []), ("plug", "R5a.b", "R5b.a", []), ("plug", "R5b.b", "J5.BGND@11.4", []),
+        # arm sense: bleeder on the 3.3 V rail, R3a + R3b to pin 31, R5a + R5b to GND
+        ("plug", "R4.a", "J5.T3V3@7.7", []), ("plug", "R4.b", "J5.TGND@7.7", []),
+        ("plug", "R3a.a", "J5.T3V3@11.4", []), ("plug", "R3a.b", "R3b.a", []),
+        ("sig", "J4.p31", "R3b.b", []),
+        ("plug", "R3b.b", "R5a.a", []), ("plug", "R5a.b", "R5b.a", []), ("plug", "R5b.b", "J5.BGND@11.4", []),
         # laser switch
-        ("sig", "J11.c15", "R1.b", [(26.0, 6.8)]),
-        ("sig", "Q1.B", "R1.a", []), ("plug", "R1.a", "R2.a", []), ("plug", "R2.b", "J5.BGND@20.4", []),
+        ("sig", "J11.c15", "R1b.b", [(26.0, 6.8)]), ("plug", "R1a.b", "R1b.a", []),
+        ("sig", "Q1.B", "R1a.a", []), ("plug", "R1a.a", "R2.a", []), ("plug", "R2.b", "J5.BGND@20.4", []),
         ("gnd", "Q1.E", "J5.BGND@18.7", []),
         ("5v", "J5.B5V@21.8", "J14.+", []),
         ("lsw", "J14.-", "Q1.C", [(23.4, 8.2), (18.7, 8.2)]),
@@ -294,13 +315,14 @@ SOURCES = {
 }
 GROUND = {
     "jetson": ["J4.p6", "J4.p30", "J5.TGND", "J5.BGND", "J7.N", "J8.SGND", "J10.T-", "J10.B-", "J11.GND",
-               "J11.TGND", "J12.G", "J13.G", "Q1.E", "R2.b", "R4a.b", "R4b.b", "R5b.b"],
+               "J11.TGND", "J12.G", "J13.G", "Q1.E", "R2.b", "R4.b", "R5b.b"],
     "mover": ["P2.p6", "P2.p9", "P3.TGND", "P5.N", "P6.GND", "P6.TGND", "P7.G", "P8.G", "P9.K"],
 }
 # the intended connections, each pair must share a net
 MUST = {
-    "jetson": [("J4.p31", "R3.b"), ("J4.p31", "R5a.a"), ("R3.a", "J10.T+"), ("R4a.a", "J10.T+"), ("R4b.a", "J10.T+"),
-               ("Q1.B", "R1.a"), ("Q1.B", "R2.a"), ("R1.b", "J11.c15"), ("J14.+", "J10.B+"), ("J14.-", "Q1.C"),
+    "jetson": [("J4.p31", "R3b.b"), ("J4.p31", "R5a.a"), ("R3a.a", "J10.T+"), ("R3a.b", "R3b.a"), ("R4.a", "J10.T+"),
+               ("Q1.B", "R1a.a"), ("Q1.B", "R2.a"), ("R1a.b", "R1b.a"), ("R1b.b", "J11.c15"), ("J14.+", "J10.B+"),
+               ("J14.-", "Q1.C"),
                ("J11.TV+", "J7.P"), ("J11.VCC", "J4.p1"), ("J11.SDA", "J4.p3"), ("J11.SCL", "J4.p5"),
                ("J12.S", "J11.c0P"), ("J13.S", "J11.c1P"), ("J12.V", "J7.P"), ("J13.V", "J7.P"),
                ("R5a.b", "R5b.a"), ("J6.OUT", "J7.IN"), ("J9.OUT", "J10.IN")],
@@ -422,7 +444,10 @@ def positive_controls():
     controls = [
         ("no bleeder on the 3.3 V rail", lambda: check_values({**CFG, "r4_bleed": ()})),
         ("pin 31 pull-down 10 kOhm", lambda: check_values({**CFG, "r5_arm_pd": (10e3,)})),
-        ("base resistor 10 kOhm", lambda: check_values({**CFG, "r1_base": 10e3})),
+        ("base resistor 10 kOhm", lambda: check_values({**CFG, "r1_base": (10e3,)})),
+        ("base resistor 1 kOhm (the old value, datasheet VOH)", lambda: check_values({**CFG, "r1_base": (1e3,)})),
+        ("one 220 Ohm base resistor, no board resistor", lambda: check_values({**CFG, "r1_base": (220.0,)})),
+        ("bleeder 47 Ohm (resistor power)", lambda: check_values({**CFG, "r4_bleed": (47.0,)})),
         ("LED resistor 47 Ohm", lambda: check_values({**CFG, "r_led": (47.0,)})),
         ("LED on Pi pin 9 (GND)", lambda: check_values({**CFG, "p_pin_led": 9, "p_pin_led_gnd": 6})),
         ("Jetson 3.3 V pin wired to the arm rail",
@@ -436,8 +461,8 @@ def positive_controls():
         ("LED cathode not grounded", lambda: check_netlist("mover", wires_without("mover", lambda w: w[1] == "P9.K"))),
         ("sync LED missing from the drawing",
          lambda: check_parts_list({k: v for k, v in PARTS.items() if k != "P9"})),
-        ("1 kOhm row count off by one",
-         lambda: check_parts_list(parts_map={**PARTS_MAP, "1 kΩ 저항": [("R1",)]})),
+        ("220 Ohm series row count off by one",
+         lambda: check_parts_list(parts_map={**PARTS_MAP, "220 Ω 저항 2 개 직렬 (440 Ω)": [("R1a", "R1b")]})),
     ]
     for label, fn in controls:
         try:
@@ -726,11 +751,12 @@ def draw_jetson(v):
              "B-": (6.6, 4.0, "#888888"), "B+": (6.6, 2.9, "#f28b8b")}, jack_y=8.0)
 
     # arm sense network (left part of J5)
-    res(ax, "R4a", (7.3, 13.6), (7.3, 14.7), None, None, body=0.6, amp=0.11)
-    res(ax, "R4b", (8.1, 13.6), (8.1, 14.7), None, None, body=0.6, amp=0.11)
-    txt(ax, 8.45, 14.15, "R4a ‖ R4b 1 kΩ ‖ 1 kΩ = 500 Ω 방전 저항\n(arm OFF → 레일 0 V → 핀 31 LOW)", fs=6.6,
+    res(ax, "R4", (7.7, 13.6), (7.7, 14.7), None, None, body=0.6, amp=0.11)
+    txt(ax, 8.05, 14.15, "R4 220 Ω 방전 저항\n(arm OFF → 레일 0 V → 핀 31 LOW)", fs=6.6,
         fontweight="bold")
-    res(ax, "R3", (11.4, 13.6), (11.4, 8.6), "1 kΩ (arm 직렬)", (11.15, 11.1), ha="right")
+    res(ax, "R3a", (11.4, 13.6), (11.4, 11.1), "220 Ω", (11.15, 12.35), ha="right")
+    res(ax, "R3b", (11.4, 11.1), (11.4, 8.6), "220 Ω", (11.15, 9.85), ha="right")
+    txt(ax, 11.15, 11.1, "(arm 직렬, 합 440 Ω)", fs=6.2, ha="right", color=GRAY)
     res(ax, "R5a", (11.4, 8.6), (11.4, 6.3), "39 kΩ", (11.15, 7.45), ha="right")
     res(ax, "R5b", (11.4, 6.3), (11.4, 4.0), "30 kΩ", (11.15, 5.15), ha="right")
     jc.dot(ax, (11.4, 8.6))
@@ -754,7 +780,8 @@ def draw_jetson(v):
     npn(ax, "Q1", (19.0, 6.8))
     txt(ax, 18.35, 5.2, "Q1 MPS2222A (NPN, TO-92)\n핀 1 E · 2 B · 3 C (onsemi 기준)\n→ 꽂기 전 멀티미터로 확인", fs=6.5, ha="right",
         fontweight="bold")
-    res(ax, "R1", (20.4, 6.8), (22.4, 6.8), "1 kΩ", (21.4, 7.12), ha="center")
+    res(ax, "R1a", (20.4, 6.8), (21.7, 6.8), "220 Ω", (21.05, 7.12), ha="center", body=0.6, amp=0.11)
+    res(ax, "R1b", (21.7, 6.8), (23.0, 6.8), "220 Ω", (22.35, 7.62), ha="center", body=0.6, amp=0.11)
     res(ax, "R2", (20.4, 6.8), (20.4, 4.0), "39 kΩ", (20.6, 5.4))
     jc.dot(ax, (20.4, 6.8))
 
@@ -782,7 +809,7 @@ def draw_jetson(v):
     servo(ax, "J13", 31.6, 9.6, "MG90S tilt (팬틸트)")
 
     draw_wires(ax, "jetson")
-    txt(ax, 26.15, 7.05, "ch15 → R1", fs=6.4, color=GREEN)
+    txt(ax, 26.15, 7.05, "ch15 → R1b", fs=6.4, color=GREEN)
     txt(ax, 21.0, 8.42, "레이저 − → Q1 컬렉터", fs=6.4, color=PURPLE)
     txt(ax, 12.2, 8.82, "핀 31", fs=6.4, color=GREEN)
 
@@ -796,20 +823,23 @@ def draw_jetson(v):
          "• onsemi MPS2222A Rev.3: hFE ≥ 50 (IC 150 mA · VCE 1 V),\n  VBE(sat) ≤ 1.2 V · VCE(sat) ≤ 0.3 V (150 mA · 15 mA),\n"
          "  PD 625 mW, TO-92 핀 1 E · 2 B · 3 C (이 제조사)\n"
          "• TI TXB0108 (v1.1 근거): 외부 풀 > 50 kΩ, 직렬 약 4 kΩ,\n  VIH ≥ 0.65 VCC · VIL ≤ 0.35 VCC, 구동 ≥ 2 mA\n"
+         "• NXP PCA9685 Rev. 4: VOH ≥ 2.3 V (10 mA · VDD 3.0 V),\n  source 10 mA (5 V), 기본 totem pole = NPN 권장\n"
          "• Adafruit PCA9685 안내: PWM 핀마다 220 Ω,\n  OE 를 보드가 LOW 로 당김 = 출력 켜짐\n"
          "• 설치된 Jetson.GPIO 핀 표: 31 = GPIO11 = BCM 6"),
         ("계산 (값은 측정 아님)",
-         f"• 레이저 베이스 전류 ≥ {v['i_b'] * 1e3:.2f} mA (출력 3.0 V · VBE 1.2 V 비관값)\n"
-         f"  필요 {v['i_b_need'] * 1e3:.2f} mA = 40 mA ÷ 50 × 1.5 → 여유 {v['i_b'] / v['i_b_need']:.2f} 배\n"
+         f"• 레이저 베이스 전류 ≥ {v['i_b'] * 1e3:.2f} mA (출력 2.3 V · VBE 1.2 V ·\n  기판 220 Ω 있음, 모두 비관값)"
+         f" 필요 {v['i_b_need'] * 1e3:.2f} mA → 여유 {v['i_b'] / v['i_b_need']:.2f} 배\n"
+         f"• ch15 출력 ≤ {v['i_src_max'] * 1e3:.1f} mA (≤ 10 mA; 3.3 V · VBE 0.6 V · 기판 저항 없음)\n"
          f"• MPS2222A 손실 ≤ {v['p_q'] * 1e3:.0f} mW (40 mA × 0.3 V)\n"
          f"• arm ON: 핀 31 = {v['arm_hi']:.2f} V (≥ 2.15 V), 구동 {v['arm_drive'] * 1e3:.1f} mA\n"
          f"• arm OFF: 핀 31 = {v['arm_lo_min']:.2f} V (≤ 1.15 V, 시프터 3.5 kΩ)\n"
          f"  방전 저항이 없으면 {v['arm_lo_nobleed']:.2f} V → arm 으로 잘못 읽음\n"
-         f"• J10 부하 약 {v['yw_l_ma']:.0f} mA (< 700 mA)"),
+         f"• J10 부하 약 {v['yw_l_ma']:.0f} mA (< 700 mA) · R4 {v['p_r4'] * 1e3:.0f} mW (≤ 125 mW)"),
         ("가정 (점선 · 「가정」 표시)",
          "• PCA9685 = Adafruit 호환 배치, 단자대 GND = 제어 GND\n• 레이저 2 선 · 5 V · ≤ 40 mA (라벨 확인 전)\n"
          "• YwRobot 버튼이 눌린 상태 유지 · 두 레일 함께 차단\n  (멀티미터로 확인)\n"
-         "• 시프터 유지 저항 하한 3.5 kΩ (4 kΩ − 0.5 kΩ)\n• PCA9685 출력 HIGH ≥ 3.0 V, 소스 ≤ 10 mA\n"
+         "• 시프터 유지 저항 하한 3.5 kΩ (4 kΩ − 0.5 kΩ)\n• PCA9685 기판 220 Ω 유무 모름 → 양쪽 다 계산\n"
+         "• 저항 값 = 띠 색 (멀티미터 측정 전)\n"
          "• 카메라 = CAM0, YwRobot 레일 왼쪽 · 오른쪽 배정\n• 빵판 · T형 배치 = breadboard_jetson.png"),
         ("주의",
          "• 순서: 젯슨 켬 → 프로그램 → arm 버튼 ON.\n  끌 때는 arm OFF → 젯슨 끔 (다른 전원 3.3 V 가\n  꺼진 젯슨 핀으로 가지 않게)\n"
@@ -819,7 +849,7 @@ def draw_jetson(v):
         ("번호 ↔ 부품 목록",
          "J1 오린 (목록 밖) · J2 카메라 · J3 CSI 케이블\nJ4 T형 보드 + 리본 · J5 · J8 · J15 400 구멍 빵판\n"
          "J6 + J7 9 V 어댑터 + YwRobot (서보)\nJ15 = J4 받침 (J8 옆에 붙임)\nJ9 + J10 9 V 어댑터 + YwRobot (레이저 · arm)\n"
-         "J11 PCA9685 #1 · J12 · J13 MG90S\nJ14 레이저 · Q1 MPS2222A\nR1 · R3 1 kΩ · R4a/b 1 kΩ ‖ 1 kΩ\nR2 39 kΩ · R5a/b 39 kΩ + 30 kΩ"),
+         "J11 PCA9685 #1 · J12 · J13 MG90S\nJ14 레이저 · Q1 MPS2222A\nR1a+b · R3a+b 220 Ω 직렬 · R4 220 Ω\nR2 39 kΩ · R5a/b 39 kΩ + 30 kΩ"),
     ], (0.4, 9.6, 19.2, 28.6, 37.6))
     return fig
 

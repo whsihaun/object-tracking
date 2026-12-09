@@ -7,6 +7,9 @@ the centre gap with its box header beyond row 1, and a rainbow 40-way ribbon (br
 side the servo YwRobot board and the T-board board are joined edge to edge as in the photo; the Jetson side
 adds a third 400-hole board for the laser / arm network.
 
+2026-12-09: R1, R3 and the bleeder follow circuit_full.py's 220 Ohm option X (R1a + R1b, R3a + R3b in series,
+one R4); the J5 arm network moved down a few rows to make room for the two series pairs.
+
 Every lead and wire end sits in a named breadboard hole (column letter + row number, or a rail hole), so the
 circuit can be built hole by hole. The circuit is not restated here: the reference nets come from
 circuit_full.py's netlist and the breadboard placement below is checked against it.
@@ -80,11 +83,12 @@ MM = 2.54
 FLIP = {"L+": "R-", "L-": "R+", "R+": "L-", "R-": "L+"}                # module turned 180 deg
 
 # resistor colour bands (4-band, 5 %) and the circuit values they must decode to
-BANDS = {1e3: ("brown", "black", "red", "gold"), 39e3: ("orange", "white", "orange", "gold"),
-         30e3: ("orange", "black", "orange", "gold"), 220.0: ("red", "red", "brown", "gold")}
+BANDS = {39e3: ("orange", "white", "orange", "gold"), 30e3: ("orange", "black", "orange", "gold"),
+         220.0: ("red", "red", "brown", "gold")}
 C = cf.CFG
-RES_VALUE = {"R1": C["r1_base"], "R2": C["r2_base_pd"], "R3": C["r3_arm_series"], "R4a": C["r4_bleed"][0],
-             "R4b": C["r4_bleed"][1], "R5a": C["r5_arm_pd"][0], "R5b": C["r5_arm_pd"][1], "P10": C["r_led"][0]}
+RES_VALUE = {"R1a": C["r1_base"][0], "R1b": C["r1_base"][1], "R2": C["r2_base_pd"],
+             "R3a": C["r3_arm_series"][0], "R3b": C["r3_arm_series"][1], "R4": C["r4_bleed"][0],
+             "R5a": C["r5_arm_pd"][0], "R5b": C["r5_arm_pd"][1], "P10": C["r_led"][0]}
 
 TB_SILK = cf.TB_SILK      # T-Cobbler Plus V2.2 silk from the student's photo (one copy, in circuit_full.py)
 RIBBON = ["#8b5a2b", "#d62828", "#f08c00", "#f2d22e", "#2b9348", "#1f5fd6", "#7b2cbf", "#b8b8b8", "#f4f4f4",
@@ -113,25 +117,26 @@ JETSON = dict(
                    button="버튼 =\n서보 차단")},
     tboard=dict(pid="J4", board="J15", rotated=False, even_col="g"),
     parts=[
-        ("R4a", "res", {"a": "J5:i17", "b": "J5:i21"}),
-        ("R4b", "res", {"a": "J5:h17", "b": "J5:h21"}),
-        ("R3", "res", {"a": "J5:g17", "b": "J5:g22"}),
-        ("R5a", "res", {"a": "J5:i22", "b": "J5:i26"}),
-        ("R5b", "res", {"a": "J5:h26", "b": "J5:h30"}),
+        ("R4", "res", {"a": "J5:i17", "b": "J5:i21"}),
+        ("R3a", "res", {"a": "J5:g17", "b": "J5:g20"}),
+        ("R3b", "res", {"a": "J5:h20", "b": "J5:h23"}),
+        ("R5a", "res", {"a": "J5:i23", "b": "J5:i27"}),
+        ("R5b", "res", {"a": "J5:h27", "b": "J5:h30"}),
         ("Q1", "to92", {"C": "J5:c15", "B": "J5:c16", "E": "J5:c17"}),
-        ("R1", "res", {"a": "J5:e16", "b": "J5:g16"}),
+        ("R1a", "res", {"a": "J5:e16", "b": "J5:g16"}),
+        ("R1b", "res", {"a": "J5:h16", "b": "J5:h19"}),
         ("R2", "res", {"a": "J5:d16", "b": "J5:d20"}),
     ],
     # (tag, colour, kind, from, to, role)
     wires=[
         ("W1", "black", "mm", "J5:a17", "J5:L-17", "Q1 이미터 → GND 레일"),
         ("W2", "black", "mm", "J5:a20", "J5:L-20", "R2 (베이스 풀다운) → GND 레일"),
-        ("W3", "orange", "mm", "J5:j17", "J5:R+17", "3.3V_ARM 레일 → R4a · R4b · R3"),
-        ("W4", "black", "mm", "J5:j21", "J5:R-21", "R4a · R4b 끝 → GND 레일"),
+        ("W3", "orange", "mm", "J5:j17", "J5:R+17", "3.3V_ARM 레일 → R4 · R3a"),
+        ("W4", "black", "mm", "J5:j21", "J5:R-21", "R4 끝 → GND 레일"),
         ("W5", "black", "mm", "J5:j30", "J5:R-30", "R5b 끝 → GND 레일"),
-        ("W6", "green", "mm", "J15:a16", "J5:j22", "T형 31 번 (실크 P06 = 젯슨 GPIO11) → arm 감지 줄"),
+        ("W6", "green", "mm", "J15:a16", "J5:j23", "T형 31 번 (실크 P06 = 젯슨 GPIO11) → arm 감지 줄"),
         ("W7", "black", "mm", "J15:j15", "J5:R-24", "T형 30 번 GND → J5 GND 레일 (공통 GND)"),
-        ("W8", "purple", "fm", "J5:j16", "J11.c15", "R1 → PCA9685 ch15 PWM 핀 (레이저 켜기)"),
+        ("W8", "purple", "fm", "J5:j19", "J11.c15", "R1b → PCA9685 ch15 PWM 핀 (레이저 켜기)"),
         ("W9", "orange", "fm", "J15:a1", "J11.VCC", "T형 1 번 +3.3V → PCA9685 VCC (로직)"),
         ("W10", "blue", "fm", "J15:a2", "J11.SDA", "T형 3 번 SDA (I2C 버스 7)"),
         ("W11", "yellow", "fm", "J15:a3", "J11.SCL", "T형 5 번 SCL (I2C 버스 7)"),
@@ -439,7 +444,8 @@ def positive_controls():
         legs["E"], legs["C"] = legs["C"], legs["E"]
 
     controls = [
-        ("R5a lead one row off (i26 -> i27)", mut("jetson", lambda L: leg(L, "R5a", "b", "J5:i27"))),
+        ("R5a lead one row off (i27 -> i28)", mut("jetson", lambda L: leg(L, "R5a", "b", "J5:i28"))),
+        ("R1b lead one row off (h19 -> h18)", mut("jetson", lambda L: leg(L, "R1b", "b", "J5:h18"))),
         ("Q1 turned around (E and C swapped)", mut("jetson", swap_q1)),
         ("arm-side YwRobot right jumper on 5 V", mut("jetson", lambda L: L["yw"]["J10"]["setting"].update(R="5 V"))),
         ("ribbon turned 180 deg", mut("jetson", lambda L: L["tboard"].update(rotated=True))),
@@ -455,7 +461,7 @@ def positive_controls():
          mut("mover", lambda L: (wire_end(L, "W2", 0, "P3:L-17"), wire_end(L, "W3", 0, "P3:L+18")))),
         ("sync LED reversed", mut("mover", lambda L: (wire_end(L, "W8", 1, "P9.K"), wire_end(L, "W9", 1, "P9.A")))),
         ("mover YwRobot spare side on 5 V", mut("mover", lambda L: L["yw"]["P5"]["setting"].update(R="5 V"))),
-        ("1 kOhm band entry holds 39 kOhm colours", lambda: check_bands({**BANDS, 1e3: BANDS[39e3]})),
+        ("220 Ohm band entry holds 39 kOhm colours", lambda: check_bands({**BANDS, 220.0: BANDS[39e3]})),
         ("T-board silk with pins 29 and 31 swapped", lambda: check_silk({**TB_SILK, 29: TB_SILK[31], 31: TB_SILK[29]})),
     ]
     for label, fn in controls:
@@ -1080,7 +1086,8 @@ def draw_jetson(stats):
             f"{stats['pairs']} 개 모두 「같은 넷인가」 가 같음 · 꽂는 구멍 {stats['holes']} 개 · J8 + J15 = 학생 사진 "
             f"배치 그대로, J5 = 레이저 · arm 용 세 번째 판")
     palette = [("J5.T3V3", "#f08c00"), ("J5.TGND", "#555555"), ("J4.p31", "#2b9348"), ("R5a.b", "#95d5b2"),
-               ("Q1.B", "#c77dff"), ("Q1.C", "#7b2cbf"), ("R1.b", "#9d4edd"), ("J5.B5V", "#d62828"),
+               ("Q1.B", "#c77dff"), ("Q1.C", "#7b2cbf"), ("R1a.b", "#dcc6f5"), ("R1b.b", "#9d4edd"),
+               ("R3a.b", "#ffd6a5"), ("J5.B5V", "#d62828"),
                ("J11.VCC", "#f08c00"), ("J11.SDA", "#1f5fd6"), ("J11.SCL", "#f2c12e"), ("J8.S5V", "#d62828"),
                ("J8.SGND", "#555555")]
     tints = tints_for(lay, uf, boards, palette)
@@ -1091,12 +1098,15 @@ def draw_jetson(stats):
     P = legs_xy(lay, boards)
     x5 = b5.x0
     gx = x5 + 15.9                                   # labels in the J5 / J8 gap, with leaders
-    draw_res(ax, "R4a", P["R4a"]["a"], P["R4a"]["b"])
-    draw_res(ax, "R4b", P["R4b"]["a"], P["R4b"]["b"], "R4a·R4b 1k", (gx, -19.25), to=(x5 + 10.45, -19.0))
-    draw_res(ax, "R3", P["R3"]["a"], P["R3"]["b"], "R3 1k", (x5 + 7.5, -19.5), ha="right")
-    draw_res(ax, "R5a", P["R5a"]["a"], P["R5a"]["b"], "R5a 39k", (gx, -25.7), to=(x5 + 10.45, -24.0))
-    draw_res(ax, "R5b", P["R5b"]["a"], P["R5b"]["b"], "R5b 30k", (gx, -28.4), to=(x5 + 9.45, -28.0))
-    draw_res(ax, "R1", P["R1"]["a"], P["R1"]["b"], "R1 1k (홈 건넘)", (x5 + 6.0, -14.55), ha="center")
+    draw_res(ax, "R4", P["R4"]["a"], P["R4"]["b"], "R4 220", (gx, -20.4), to=(x5 + 10.45, -20.0))
+    draw_res(ax, "R3a", P["R3a"]["a"], P["R3a"]["b"], "R3a 220", (x5 + 7.5, -18.5), ha="right")
+    draw_res(ax, "R3b", P["R3b"]["a"], P["R3b"]["b"], "R3b 220", (x5 + 7.5, -22.2), ha="right",
+             to=(x5 + 8.6, -21.9))
+    draw_res(ax, "R5a", P["R5a"]["a"], P["R5a"]["b"], "R5a 39k", (gx, -25.7), to=(x5 + 10.45, -25.0))
+    draw_res(ax, "R5b", P["R5b"]["a"], P["R5b"]["b"], "R5b 30k", (gx, -28.4), to=(x5 + 9.45, -28.5))
+    draw_res(ax, "R1a", P["R1a"]["a"], P["R1a"]["b"], "R1a 220 (홈 건넘)", (x5 + 6.0, -14.55), ha="center")
+    draw_res(ax, "R1b", P["R1b"]["a"], P["R1b"]["b"], "R1b 220", (x5 + 9.9, -14.55), ha="left",
+             to=(x5 + 9.3, -16.3))
     draw_res(ax, "R2", P["R2"]["a"], P["R2"]["b"], "R2 39k", (x5 + 2.4, -18.6), ha="right")
     draw_to92(ax, "Q1", P["Q1"], "Q1 MPS2222A\n평평한 면 → d 열", (x5 - 5.4, -17.9), ha="right", to=(x5 + 1.1, -16.3))
     draw_yw(ax, "J10", lay["yw"]["J10"], b5)
@@ -1125,9 +1135,9 @@ def draw_jetson(stats):
     place_wires(ax, lay, boards, {
         "W1": dict(tags=(0.5,)), "W2": dict(tags=(0.5,)), "W3": dict(tags=(0.5,)),
         "W4": dict(tags=(0.5,)), "W5": dict(tags=(0.5,)),
-        "W6": dict(via=[(b15.x0 - 2.1, -16), (b15.x0 - 2.1, -20.5), (36.8, -20.5), (36.8, -22)], tags=(0.1, 0.62)),
+        "W6": dict(via=[(b15.x0 - 2.1, -16), (b15.x0 - 2.1, -20.5), (36.8, -20.5), (36.8, -23)], tags=(0.1, 0.62)),
         "W7": dict(via=[(b15.x0 + 11.8, -15), (b15.x0 + 11.8, -23.6), (34.2, -23.6)], tags=(0.12, 0.6)),
-        "W8": dict(via=[(34.4, -16), (34.4, 3.0), (19.6, 3.0), (19.6, 16.4), (POS["J11.c15"][0], 16.4)],
+        "W8": dict(via=[(34.4, -19), (34.4, 3.0), (19.6, 3.0), (19.6, 16.4), (POS["J11.c15"][0], 16.4)],
                    tags=(0.2, 0.62)),
         "W9": dict(via=tr["VCC"], tags=(0.1, 0.72)), "W10": dict(via=tr["SDA"], tags=(0.12, 0.74)),
         "W11": dict(via=tr["SCL"], tags=(0.14, 0.76)), "W12": dict(via=tr["GND"], tags=(0.16, 0.8)),
@@ -1141,11 +1151,11 @@ def draw_jetson(stats):
     yy = table(ax, 1.0, -36.5, "점퍼선 표 (번호 순서대로 꽂음 · 수 끝 = 빵판 구멍 · 암 끝 = 모듈 핀 · 길이 = 그림 배치 + 2 cm)",
                ["번호", "색 (권장)", "종류", "시작", "끝", "길이", "역할"], rows,
                [0, 3.6, 8.6, 18.6, 42.0, 62.0, 67.5], fs=6.6, width=92.0)
-    prow = [("R4a · R4b", "1 kΩ × 2", "갈 검 빨 금", "J5 i17–i21 · h17–h21", "3.3V_ARM ↔ GND 방전 (arm OFF → 핀 31 LOW)"),
-            ("R3", "1 kΩ", "갈 검 빨 금", "J5 g17–g22", "3.3V_ARM → 핀 31 직렬"),
-            ("R5a", "39 kΩ", "주 흰 주 금", "J5 i22–i26", "핀 31 풀다운 (위 절반)"),
-            ("R5b", "30 kΩ", "주 검 주 금", "J5 h26–h30", "핀 31 풀다운 (아래 절반) → GND"),
-            ("R1", "1 kΩ", "갈 검 빨 금", "J5 e16–g16 (가운데 홈 건넘)", "ch15 → Q1 베이스"),
+    prow = [("R4", "220 Ω", "빨 빨 갈 금", "J5 i17–i21", "3.3V_ARM ↔ GND 방전 (arm OFF → 핀 31 LOW)"),
+            ("R3a · R3b", "220 Ω ×2", "빨 빨 갈 금", "J5 g17–g20 · h20–h23", "3.3V_ARM → 핀 31 직렬 (합 440 Ω)"),
+            ("R5a", "39 kΩ", "주 흰 주 금", "J5 i23–i27", "핀 31 풀다운 (위 절반)"),
+            ("R5b", "30 kΩ", "주 검 주 금", "J5 h27–h30", "핀 31 풀다운 (아래 절반) → GND"),
+            ("R1a · R1b", "220 Ω ×2", "빨 빨 갈 금", "J5 e16–g16 (홈 건넘) · h16–h19", "ch15 → Q1 베이스 (합 440 Ω)"),
             ("R2", "39 kΩ", "주 흰 주 금", "J5 d16–d20", "베이스 풀다운 → GND"),
             ("Q1", "MPS2222A", "평평한 (글자) 면 → d 열", "J5 c15 C · c16 B · c17 E", "레이저 − 스위칭 (E·B·C 는 onsemi 기준)"),
             ("J4", "T-Cobbler", "가로대 = 1 번 줄 위 밖", "J15 c1~c20 · g1~g20", "+3.3V = c1, +5V = g1 (실크 그대로)"),
@@ -1160,7 +1170,7 @@ def draw_jetson(stats):
         "② YwRobot 점퍼를 먼저 끼움: J10 = 왼쪽 5V · 오른쪽 3.3V, J7 = 왼쪽 5V · 오른쪽 OFF\n"
         "    → J5 · J8 의 위쪽 끝에 꽂음 (모듈의 「+ −」 인쇄가 빵판 빨강 · 파랑 줄과 같은 쪽)",
         "③ J4 T형 보드를 J15 에: +3.3V 핀 = c1, +5V 핀 = g1 (가로대 · 리본 단자는 1 번 줄 위 밖)",
-        "④ 부품 자리 표대로 J5 에 저항 7 개 · Q1 (띠 색으로 값 확인, Q1 평평한 면 → d 열)",
+        "④ 부품 자리 표대로 J5 에 저항 8 개 (220 Ω 5 · 39 kΩ 2 · 30 kΩ 1) · Q1 (띠 색으로 값 확인, Q1 평평한 면 → d 열)",
         "⑤ 빵판 안 · 빵판 사이 수-수 점퍼 W1~W7 → W13 · W14 를 PCA9685 단자대에 넣고 나사 조임",
         "⑥ 암-수 점퍼 W8~W12: 수 끝 = 빵판 구멍, 암 끝 = PCA9685 오른쪽 헤더 · ch15 PWM 핀",
         "⑦ 서보 S1 (J12) → ch0, S2 (J13) → ch1 — 갈색 선이 바깥 (보드 가장자리) 줄",
