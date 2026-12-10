@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Hardware-free tests for src/pca9685.py and tools/servo_first_drive.py (laser servo first drive).
+
+Everything runs on src.pca9685.FakeBus; nothing touches I2C, a servo or the laser:
+
+    .venv/bin/python tests/test_pca9685.py          (or: python3 -m pytest tests/test_pca9685.py)
+
+Exit status 1 on any failure. Positive controls: a lost PRE_SCALE write, a corrupted read-back, a ch15
+write and an ALL_LED write must each be caught; ch15 not full OFF must stop the tool before any write;
+the write scanner must flag a ch15 write it is shown. The last test checks the preconditions
+(driver commands > 0, fake bus writes > 0, tool runs > 0 with distinct counts > 2).
+"""
+
+import csv
+import json
+import signal
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+from hw import limits as L                 # noqa: E402
+from src import pca9685 as P               # noqa: E402
+import servo_first_drive as T              # noqa: E402
+
+SEEN = {"commands": 0, "bus_writes": 0, "tool_runs": 0, "tool_distinct": 0}
+LASER_REGS = set(range(P.led_reg(P.LASER_CH), P.led_reg(P.LASER_CH) + 4))
+FORBIDDEN = LASER_REGS | set(P.ALL_LED_REGS) | {P.MODE2}
+
+
+def forbidden_writes(bus):
+    """Writes that touched ch15, the ALL_LED registers or MODE2."""
+    return [(r, v) for r, v in bus.writes if r in FORBIDDEN]
+
+
+def raises(exc, fn, *args, **kw):
+    try:
+        fn(*args, **kw)
+    except exc as e:
+        return e
+    raise AssertionError(f"{fn.__name__} did not raise {exc.__name__}")
+
+
+def started(bus=None):
+    bus = bus or P.FakeBus()
+    drv = P.PCA9685Servos(bus)
+    drv.start()
+    return bus, drv
+
+
+class NoSleep:
+    """Skip real waits inside the tool (the glide pacing is tested on glide_points)."""
+    def __enter__(self):
+        self.saved = time.sleep
+        time.sleep = lambda s: None
+
+    def __exit__(self, *exc):
+        time.sleep = self.saved
+        return False
+
+
+def run_tool(bus, wait=None, argv=None):
+    out_dir = tempfile.mkdtemp(prefix="test-servo-")
+    lines = []
+    with NoSleep():
+        code = T.run(["--dry-run", "--no-wait", "--out-dir", out_dir] + (argv or []), bus=bus,
+                     wait=wait or (lambda msg: None), out=lines.append)
+    csvs = list(Path(out_dir).glob("*-orin.csv"))
+    rows = list(csv.DictReader(open(csvs[0]))) if csvs else []
+    header = json.loads(next(Path(out_dir).glob("*-orin.json")).read_text()) if csvs else {}
+    SEEN["bus_writes"] += len(bus.writes)
+    return code, rows, header, lines
+
+
+# --- conversion ---------------------------------------------------------------------------------------
+def test_prescale_and_counts():
+    assert P.prescale_for(50) == 121, P.prescale_for(50)          # 25e6 / (4096 * 50) = 122.07 -> 121
+    drv = P.PCA9685Servos(P.FakeBus())
+    assert abs(drv.tick_us - 4.88) < 1e-9, drv.tick_us
+    assert [drv.counts_for(us) for us in (1400, 1500, 1600)] == [287, 307, 328]
+    raises(ValueError, P.prescale_for, 2000)                       # prescale 2 < 3
+
+
+def test_limits_are_the_approved_values():
+    assert L.LASER_SERVO_CENTER_US == 1500.0 and L.LASER_SERVO_FIRST_RUN_US == (1400.0, 1600.0)
+    assert L.LASER_SERVO_FIRST_RUN_SPEED_US_S == 100.0
+    low, high = L.LASER_SERVO_FIRST_RUN_US
+    assert low < L.LASER_SERVO_CENTER_US < high
+
+
+# --- start / pulses / close ---------------------------------------------------------------------------
+def test_start_sets_50hz_and_wakes_with_no_pulse():
+    bus, drv = started()
+    assert bus.regs[P.PRE_SCALE] == 121
+    assert not bus.regs[P.MODE1] & P.MODE1_SLEEP and bus.regs[P.MODE1] & P.MODE1_AI, hex(bus.regs[P.MODE1])
+    for ch in (P.PAN_CH, P.TILT_CH, P.LASER_CH):
+        assert drv.read_channel(ch)["full_off"], ch
+    assert forbidden_writes(bus) == [], forbidden_writes(bus)
+
+
+def test_lost_prescale_write_is_caught():
+    bus = P.FakeBus()
+    bus.drop_writes = {P.PRE_SCALE}                                # positive control
+    e = raises(P.PCA9685Error, P.PCA9685Servos(bus).start)
+    assert "PRE_SCALE" in str(e), e
+
+
+def test_start_after_a_dead_run_turns_the_old_pulse_off_before_waking():
+    bus = P.FakeBus()
+    bus.regs[P.MODE1] = 0x21                                       # awake, AI: a run died while pulsing
+    bus.regs[P.led_reg(0):P.led_reg(0) + 4] = [0, 0, 0x33, 0x01]   # ch0 still at 307 counts
+    P.PCA9685Servos(bus).start()
+    w = bus.writes
+    off_h_ch0 = max(i for i, (r, v) in enumerate(w) if r == P.led_reg(0) + 3 and v == P.FULL_BIT)
+    wake = max(i for i, (r, v) in enumerate(w) if r == P.MODE1 and not v & P.MODE1_SLEEP)
+    first_sleep = min(i for i, (r, v) in enumerate(w) if r == P.MODE1 and v & P.MODE1_SLEEP)
+    assert first_sleep < off_h_ch0 < wake, (first_sleep, off_h_ch0, wake)
+
+
+def test_pulse_is_written_and_read_back():
+    bus, drv = started()
+    r = drv.set_pulse_us(P.PAN_CH, 1500)
+    SEEN["commands"] += 1
+    assert r["counts"] == 307 and not r["clipped"] and r["readback_ok"], r
+    assert bus.regs[P.led_reg(0):P.led_reg(0) + 4] == [0x00, 0x00, 0x33, 0x01]
+    assert drv.read_channel(P.PAN_CH) == {"on": 0, "off": 307, "full_on": False, "full_off": False}
+    assert drv.read_channel(P.TILT_CH)["full_off"]                 # the other channel untouched
+
+
+def test_commands_outside_the_band_are_clipped():
+    _, drv = started()
+    hi = drv.set_pulse_us(P.PAN_CH, 1700)
+    lo = drv.set_pulse_us(P.TILT_CH, 900)
+    SEEN["commands"] += 2
+    assert (hi["applied_us"], hi["counts"], hi["clipped"]) == (1600.0, 328, True), hi
+    assert (lo["applied_us"], lo["counts"], lo["clipped"]) == (1400.0, 287, True), lo
+    assert drv.clipped == 2
+    raises(ValueError, drv.set_pulse_us, P.PAN_CH, float("nan"))
+
+
+def test_corrupted_read_back_stops_the_command():
+    bus, drv = started()
+    bus.corrupt_reads = {P.led_reg(P.PAN_CH) + 2}                  # positive control
+    e = raises(P.PCA9685Error, drv.set_pulse_us, P.PAN_CH, 1500)
+    assert "read back" in str(e) and drv.readback_mismatches == 1, (e, drv.readback_mismatches)
+
+
+def test_block_write_without_auto_increment_is_caught():
+    bus, drv = started()
+    bus.drop_writes = {P.MODE1}
+    bus.regs[P.MODE1] &= ~P.MODE1_AI                               # positive control: AI lost
+    raises(P.PCA9685Error, drv.set_pulse_us, P.PAN_CH, 1500)
+
+
+def test_laser_channel_and_all_led_are_refused():
+    raises(ValueError, P.PCA9685Servos, P.FakeBus(), channels=(0, 15))
+    bus, drv = started()
+    n = len(bus.writes)
+    raises(P.PCA9685Error, drv.set_pulse_us, P.LASER_CH, 1500)
+    raises(P.PCA9685Error, drv.release, P.LASER_CH)
+    raises(P.PCA9685Error, drv._write_block, P.led_reg(P.LASER_CH), [0, 0x10, 0, 0])
+    raises(P.PCA9685Error, drv._write, 0xFA, 0)                    # ALL_LED_ON_L
+    raises(P.PCA9685Error, drv._write_block, 0xFC, [0, 0])         # ALL_LED_OFF_L / _H
+    raises(P.PCA9685Error, drv._write, P.MODE2, 0x00)
+    raises(P.PCA9685Error, drv._write_block, P.led_reg(1), [0] * 5)  # runs past ch1 into ch2
+    assert len(bus.writes) == n, bus.writes[n:]                    # refused before the bus
+
+
+def test_forbidden_write_scanner_catches_a_ch15_write():
+    bus = P.FakeBus()
+    bus.write_byte_data(P.ADDRESS, P.led_reg(P.LASER_CH) + 1, P.FULL_BIT)   # positive control
+    assert forbidden_writes(bus) == [(P.led_reg(P.LASER_CH) + 1, P.FULL_BIT)]
+
+
+def test_close_releases_and_sleeps_twice_safely():
+    bus, drv = started()
+    drv.set_pulse_us(P.PAN_CH, 1550)
+    drv.set_pulse_us(P.TILT_CH, 1450)
+    SEEN["commands"] += 2
+    r1, r2 = drv.close(), drv.close()
+    for r in (r1, r2):
+        assert r["released"] == [0, 1] and r["asleep"] and not r["errors"], r
+    assert all(drv.read_channel(ch)["full_off"] for ch in (0, 1, 15))
+    raises(P.PCA9685Error, drv.set_pulse_us, P.PAN_CH, 1500)       # start() again first
+
+
+def test_close_keeps_going_when_one_step_fails():
+    bus, drv = started()
+    drv.set_pulse_us(P.TILT_CH, 1500)
+    SEEN["commands"] += 1
+    bus.corrupt_reads = {P.led_reg(P.PAN_CH) + 3}
+    r = drv.close()
+    assert r["released"] == [1] and r["asleep"] and len(r["errors"]) == 1, r
+
+
+def test_wrong_address_is_an_os_error():
+    raises(OSError, P.PCA9685Servos(P.FakeBus(address=0x41)).start)
+
+
+# --- glide ----------------------------------------------------------------------------------------------
+def test_glide_points_respect_the_speed():
+    for a, b in ((1500, 1600), (1600, 1400), (1400, 1500), (1500, 1503)):
+        pts = T.glide_points(a, b, 100.0, 0.02)
+        steps = [abs(y - x) for x, y in zip([a] + pts, pts)]
+        assert pts[-1] == b and max(steps) <= 100.0 * 0.02 + 1e-9, (a, b, max(steps))
+        assert len(pts) == max(1, round(abs(b - a) / 2.0)), (a, b, len(pts))
+    assert T.glide_points(1500, 1500, 100.0) == [1500]
+    raises(ValueError, T.glide_points, 1500, 1600, 0.0)
+
+
+# --- the tool on the fake bus ---------------------------------------------------------------------------
+def test_tool_dry_run_passes_and_logs_every_command():
+    bus = P.FakeBus()
+    code, rows, header, lines = run_tool(bus)
+    assert code == 0, lines
+    assert lines[-1] == "RESULT PASS", lines[-1]
+    s = header["summary"]
+    assert s["exit"] == "normal" and s["post_ok"] and s["clipped"] == 0 and s["readback_mismatches"] == 0, s
+    assert header["rows_written"] == len(rows) == s["commands"] == 2 + 2 * 200, (len(rows), s["commands"])
+    low, high = L.LASER_SERVO_FIRST_RUN_US
+    assert all(low <= float(r["applied_us"]) <= high and r["laser_on"] == "0" for r in rows)
+    assert {r["step"] for r in rows} == {"1", "2", "3", "4"}
+    for ch in ("0", "1"):
+        us = [float(r["applied_us"]) for r in rows if r["ch"] == ch]
+        assert (min(us), max(us), us[-1]) == (low, high, L.LASER_SERVO_CENTER_US), (ch, min(us), max(us))
+    assert forbidden_writes(bus) == [], forbidden_writes(bus)
+    assert bus.regs[P.MODE1] & P.MODE1_SLEEP and bus.closed
+    SEEN["tool_runs"] += 1
+    SEEN["tool_distinct"] = max(SEEN["tool_distinct"], s["distinct_counts"])
+
+
+def test_tool_stops_before_any_write_if_ch15_is_not_full_off():
+    bus = P.FakeBus()
+    bus.regs[P.led_reg(P.LASER_CH) + 3] = 0x00                     # positive control: ch15 not full OFF
+    code, rows, header, lines = run_tool(bus)
+    assert code == 1 and bus.writes == [] and rows == [], (code, bus.writes)
+    assert any("ch15" in ln and "FAIL" in ln for ln in lines), lines
+
+
+def test_tool_refuses_a_non_jetson_board():
+    model = Path(tempfile.mkdtemp()) / "model"
+    model.write_text("Raspberry Pi 3 Model B Rev 1.2\x00")
+    lines = []
+    assert T.run([], bus=P.FakeBus(), model_path=model, out=lines.append) == 1
+    assert "not a Jetson" in lines[0], lines
+    model.write_text("NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super\x00")
+    assert T.on_jetson(model)
+    assert T.run(["--no-wait"], bus=P.FakeBus(), model_path=model, out=lines.append) == 2
+
+
+def test_tool_ctrl_c_releases_both_servos():
+    def wait(msg):
+        if msg.startswith("step 2 sent"):                          # ch0 and ch1 both pulsing now
+            raise KeyboardInterrupt
+    bus = P.FakeBus()
+    code, rows, header, lines = run_tool(bus, wait)
+    assert code == 1 and header["summary"]["exit"] == "Ctrl+C" and len(rows) == 2, (code, header["summary"])
+    assert header["summary"]["post_ok"] and bus.regs[P.MODE1] & P.MODE1_SLEEP
+    assert all(P.decode_channel(bus.regs[P.led_reg(ch):P.led_reg(ch) + 4])["full_off"] for ch in (0, 1, 15))
+
+
+def test_tool_sigterm_and_sighup_release_both_servos():
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        def wait(msg, sig=sig):
+            if msg.startswith("step 1 sent"):
+                signal.raise_signal(sig)
+        bus = P.FakeBus()
+        code, rows, header, lines = run_tool(bus, wait)
+        assert code == 1 and header["summary"]["exit"] == f"signal (exit {128 + sig})", header["summary"]
+        assert header["summary"]["post_ok"], header["summary"]
+        assert signal.getsignal(sig) is not T._raise_exit          # handlers restored
+
+
+def test_tool_read_back_failure_stops_mid_glide():
+    bus = P.FakeBus()
+    def wait(msg):
+        if msg.startswith("step 2 sent"):
+            bus.corrupt_reads = {P.led_reg(P.PAN_CH) + 2}          # positive control during step 3
+    code, rows, header, lines = run_tool(bus, wait)
+    s = header["summary"]
+    assert code == 1 and s["exit"].startswith("exception PCA9685Error") and s["readback_mismatches"] >= 1, s
+    assert lines[-1] == "RESULT FAIL" and bus.regs[P.MODE1] & P.MODE1_SLEEP
+
+
+def test_zz_preconditions():
+    # AGENTS.md 5-4: a PASS means something only if the code under test really ran
+    assert SEEN["commands"] > 0 and SEEN["bus_writes"] > 0 and SEEN["tool_runs"] > 0, SEEN
+    assert SEEN["tool_distinct"] > 2, SEEN
+    print(f"    driver commands {SEEN['commands']}, tool fake-bus writes {SEEN['bus_writes']}, "
+          f"full tool runs {SEEN['tool_runs']} (distinct (ch, counts) {SEEN['tool_distinct']})")
+
+
+if __name__ == "__main__":
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn()
+            print(f"PASS  {name}")
+        except Exception as e:                            # report every test, then exit 1
+            failed += 1
+            print(f"FAIL  {name}: {type(e).__name__}: {e}")
+    print(f"{len(tests) - failed}/{len(tests)} passed")
+    sys.exit(1 if failed or not tests else 0)
