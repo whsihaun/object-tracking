@@ -1,0 +1,250 @@
+"""PCA9685 #1 on the Jetson (I2C bus 7, address 0x40): register-level servo driver on smbus2.
+
+Library decision D3 = smbus2, student 2026-12-10 (installed in the project .venv, which is created with
+--system-site-packages so the apt OpenCV (GStreamer) and Jetson.GPIO stay visible).
+
+Channels (docs/design/03 section 2): ch0 laser pan, ch1 laser tilt, ch15 laser switch (MPS2222A base).
+This driver writes only
+  - MODE1 (sleep / wake / auto-increment) and PRE_SCALE (while asleep, as the datasheet requires),
+  - the four LEDn registers of the servo channels it was built with (default ch0, ch1).
+Every other register is refused before anything goes on the bus: ch15 (the laser is switched only by
+src/safety.py through a LaserOutput, not written yet), the ALL_LED registers 0xFA..0xFD (they would
+write all 16 channels, ch15 included), MODE2 and the sub-addresses. Every channel write is read back;
+a mismatch raises (stop at the first anomaly, AGENTS.md 5-1).
+
+Pulses are commanded in microseconds and clipped into the limits given (hw/limits.py). The pulse ->
+angle map is not here: it is measured later and lives in the calibration module (AGENTS.md 5-5).
+The microsecond -> count conversion assumes the nominal 25 MHz internal oscillator (not measured).
+
+Starting point: third_party/aegis/src/aegis/hardware/pca9685.py (ServoKit based); rewritten for smbus2
+so that every register write is in this file and testable on FakeBus below.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+
+from hw import limits as L
+
+BUS = 7                      # Jetson 40-pin header pins 3 / 5 (i2cdetect -y -r 7 shows 0x40 and 0x70)
+ADDRESS = 0x40
+PAN_CH, TILT_CH, LASER_CH = 0, 1, 15
+SERVO_FREQ_HZ = 50
+OSC_HZ = 25e6                # internal oscillator, nominal value (assumption: not measured)
+
+MODE1, MODE2, PRE_SCALE = 0x00, 0x01, 0xFE
+LED0_ON_L = 0x06
+ALL_LED_REGS = range(0xFA, 0xFE)
+MODE1_RESTART, MODE1_AI, MODE1_SLEEP = 0x80, 0x20, 0x10
+FULL_BIT = 0x10              # bit 4 of LEDn_ON_H (full ON) and of LEDn_OFF_H (full OFF, wins over full ON)
+FULL_OFF_REGS = [0x00, 0x00, 0x00, FULL_BIT]
+OSC_WAKE_S = 0.001           # datasheet: oscillator needs 500 us after SLEEP is cleared
+
+
+class PCA9685Error(RuntimeError):
+    pass
+
+
+def led_reg(ch: int) -> int:
+    """First of the four LEDn registers (ON_L, ON_H, OFF_L, OFF_H) of channel ch."""
+    return LED0_ON_L + 4 * ch
+
+
+def prescale_for(freq_hz: float, osc_hz: float = OSC_HZ) -> int:
+    """Datasheet 7.3.5: prescale = round(osc / (4096 * update rate)) - 1, valid 3..255."""
+    p = round(osc_hz / (4096.0 * freq_hz)) - 1
+    if not 3 <= p <= 255:
+        raise ValueError(f"{freq_hz} Hz needs prescale {p}, outside 3..255")
+    return p
+
+
+def decode_channel(regs) -> dict:
+    """The four LEDn register bytes -> on / off counts and the full ON / full OFF bits."""
+    on_l, on_h, off_l, off_h = regs
+    return {"on": on_l | ((on_h & 0x0F) << 8), "off": off_l | ((off_h & 0x0F) << 8),
+            "full_on": bool(on_h & FULL_BIT), "full_off": bool(off_h & FULL_BIT)}
+
+
+def open_bus(bus: int = BUS):
+    from smbus2 import SMBus          # imported here: this module must load without the library
+    return SMBus(bus)
+
+
+class PCA9685Servos:
+    """Servo pulses on a few channels of one PCA9685. Use start() before set_pulse_us(), close() always."""
+
+    def __init__(self, bus, address: int = ADDRESS, channels=(PAN_CH, TILT_CH),
+                 pulse_limits_us=L.LASER_SERVO_FIRST_RUN_US, freq_hz: float = SERVO_FREQ_HZ,
+                 osc_hz: float = OSC_HZ) -> None:
+        channels = tuple(channels)
+        if LASER_CH in channels:
+            raise ValueError(f"ch{LASER_CH} is the laser switch; it is never a servo channel")
+        if not channels or any(not 0 <= ch <= 15 for ch in channels) or len(set(channels)) != len(channels):
+            raise ValueError(f"bad servo channels {channels}")
+        low, high = pulse_limits_us
+        if not 0 < low <= high < 1e6 / freq_hz:
+            raise ValueError(f"pulse limits {pulse_limits_us} us do not fit a {freq_hz} Hz period")
+        self.bus, self.address, self.channels = bus, address, channels
+        self.limits = (float(low), float(high))
+        self.prescale = prescale_for(freq_hz, osc_hz)
+        self.tick_us = (self.prescale + 1) / osc_hz * 1e6     # one of the 4096 counts of a period
+        self.started = False
+        self.last_us = {ch: None for ch in channels}
+        self.commands = 0
+        self.clipped = 0
+        self.readback_mismatches = 0
+
+    # --- guarded register access (every write goes through _check_writable) -----------------------
+    def _writable(self, reg: int) -> bool:
+        if reg in (MODE1, PRE_SCALE):
+            return True
+        return any(led_reg(ch) <= reg < led_reg(ch) + 4 for ch in self.channels)
+
+    def _check_writable(self, reg: int, n: int = 1) -> None:
+        bad = [r for r in range(reg, reg + n) if not self._writable(r)]
+        if bad:
+            raise PCA9685Error("refused write to register(s) " + ", ".join(f"0x{r:02X}" for r in bad)
+                               + f" (writable: MODE1, PRE_SCALE, LEDn of ch {self.channels})")
+
+    def _write(self, reg: int, value: int) -> None:
+        self._check_writable(reg)
+        self.bus.write_byte_data(self.address, reg, value & 0xFF)
+
+    def _write_block(self, reg: int, values) -> None:
+        self._check_writable(reg, len(values))
+        self.bus.write_i2c_block_data(self.address, reg, list(values))
+
+    def read(self, reg: int) -> int:
+        return self.bus.read_byte_data(self.address, reg)
+
+    def read_channel(self, ch: int) -> dict:
+        """Read any channel (ch15 included: reading never changes an output). Byte reads, no AI needed."""
+        return decode_channel([self.read(led_reg(ch) + i) for i in range(4)])
+
+    def _write_channel(self, ch: int, regs) -> None:
+        self._write_block(led_reg(ch), regs)
+        back = [self.read(led_reg(ch) + i) for i in range(4)]
+        if back != list(regs):
+            self.readback_mismatches += 1
+            raise PCA9685Error(f"ch{ch} read back {back} after writing {list(regs)}")
+
+    # --- life cycle -------------------------------------------------------------------------------
+    def start(self) -> dict:
+        """Sleep, set the prescale, put every servo channel at full OFF, then wake. No pulse comes out.
+
+        Full OFF goes in before the wake, so a previous run that died while pulsing cannot resume.
+        Returns the register values read before and after.
+        """
+        before = {"mode1": self.read(MODE1), "mode2": self.read(MODE2), "prescale": self.read(PRE_SCALE)}
+        asleep = (before["mode1"] & ~MODE1_RESTART & 0xFF) | MODE1_SLEEP | MODE1_AI
+        self._write(MODE1, asleep)
+        self._write(PRE_SCALE, self.prescale)
+        if self.read(PRE_SCALE) != self.prescale:
+            raise PCA9685Error(f"PRE_SCALE read back {self.read(PRE_SCALE)} after writing {self.prescale}")
+        for ch in self.channels:
+            self._write_channel(ch, FULL_OFF_REGS)
+        awake = asleep & ~MODE1_SLEEP
+        self._write(MODE1, awake)
+        time.sleep(OSC_WAKE_S)
+        mode1 = self.read(MODE1)
+        if (mode1 & ~MODE1_RESTART & 0xFF) != awake:
+            raise PCA9685Error(f"MODE1 read back 0x{mode1:02X} after writing 0x{awake:02X}")
+        self.started = True
+        return {"before": before, "after": {"mode1": mode1, "prescale": self.read(PRE_SCALE)}}
+
+    def counts_for(self, us: float) -> int:
+        return int(round(us / self.tick_us))
+
+    def set_pulse_us(self, ch: int, us: float) -> dict:
+        """Clip into the limits, write ON = 0 / OFF = counts (clears the full bits), read back."""
+        if not self.started:
+            raise PCA9685Error("start() first")
+        if ch not in self.channels:
+            raise PCA9685Error(f"ch{ch} is not a servo channel of this driver {self.channels}")
+        if not math.isfinite(us):
+            raise ValueError(f"ch{ch} pulse {us!r} us is not finite")
+        applied, was_clipped = L.clamp(float(us), *self.limits, name=f"ch{ch} pulse")
+        counts = self.counts_for(applied)
+        self._write_channel(ch, [0x00, 0x00, counts & 0xFF, (counts >> 8) & 0x0F])
+        self.commands += 1
+        self.clipped += was_clipped
+        self.last_us[ch] = applied
+        return {"ch": ch, "cmd_us": float(us), "applied_us": applied, "clipped": was_clipped,
+                "counts": counts, "readback_ok": True}
+
+    def release(self, ch: int) -> None:
+        """Full OFF on one servo channel: no pulse, the servo stops holding."""
+        if ch not in self.channels:
+            raise PCA9685Error(f"ch{ch} is not a servo channel of this driver {self.channels}")
+        self._write_channel(ch, FULL_OFF_REGS)
+        self.last_us[ch] = None
+
+    def close(self) -> dict:
+        """Full OFF on every servo channel, then SLEEP. Tries every step even if one fails; safe twice."""
+        result = {"released": [], "asleep": False, "errors": []}
+        for ch in self.channels:
+            try:
+                self.release(ch)
+                result["released"].append(ch)
+            except Exception as e:                 # keep going: the other channel and SLEEP still matter
+                result["errors"].append(f"release ch{ch}: {type(e).__name__}: {e}")
+        try:
+            self._write(MODE1, (self.read(MODE1) & ~MODE1_RESTART & 0xFF) | MODE1_SLEEP)
+            result["asleep"] = bool(self.read(MODE1) & MODE1_SLEEP)
+        except Exception as e:
+            result["errors"].append(f"sleep: {type(e).__name__}: {e}")
+        self.started = False
+        return result
+
+
+class FakeBus:
+    """In-memory PCA9685 register file for tests and --dry-run (same calls as smbus2.SMBus).
+
+    Power-on values from the datasheet: MODE1 0x11, MODE2 0x04, PRE_SCALE 0x1E, every LEDn_OFF_H 0x10
+    (full OFF). Modelled rules: PRE_SCALE is written only while SLEEP is set; a block write without
+    MODE1 AI puts every byte into the first register. Every write is recorded in `writes`.
+    Fault switches for positive controls: drop_writes (registers whose writes are lost) and
+    corrupt_reads (registers whose reads come back changed).
+    """
+
+    def __init__(self, address: int = ADDRESS) -> None:
+        self.address = address
+        self.regs = [0x00] * 256
+        self.regs[MODE1], self.regs[MODE2], self.regs[PRE_SCALE] = 0x11, 0x04, 0x1E
+        for ch in range(16):
+            self.regs[led_reg(ch) + 3] = FULL_BIT
+        self.writes: list[tuple[int, int]] = []
+        self.drop_writes: set[int] = set()
+        self.corrupt_reads: set[int] = set()
+        self.closed = False
+
+    def _addr(self, addr: int) -> None:
+        if addr != self.address:
+            raise OSError(121, "Remote I/O error (no device at this address)")
+
+    def _store(self, reg: int, value: int) -> None:
+        self.writes.append((reg, value & 0xFF))
+        if reg in self.drop_writes:
+            return
+        if reg == PRE_SCALE and not self.regs[MODE1] & MODE1_SLEEP:
+            return
+        self.regs[reg] = value & 0xFF
+
+    def write_byte_data(self, addr: int, reg: int, value: int) -> None:
+        self._addr(addr)
+        self._store(reg, value)
+
+    def write_i2c_block_data(self, addr: int, reg: int, data) -> None:
+        self._addr(addr)
+        ai = bool(self.regs[MODE1] & MODE1_AI)
+        for i, value in enumerate(data):
+            self._store(reg + i if ai else reg, value)
+
+    def read_byte_data(self, addr: int, reg: int) -> int:
+        self._addr(addr)
+        value = self.regs[reg]
+        return value ^ 0x01 if reg in self.corrupt_reads else value
+
+    def close(self) -> None:
+        self.closed = True

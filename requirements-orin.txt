@@ -1,0 +1,5 @@
+# Jetson (Orin Nano) project venv, created on the student's instruction 2026-12-10:
+#   python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements-orin.txt
+# --system-site-packages keeps the apt OpenCV (GStreamer build) and Jetson.GPIO visible inside .venv.
+# Never add opencv-python here: it replaces the GStreamer OpenCV (AGENTS.md section 8).
+smbus2==0.6.1        # PCA9685 #1 register access (decision D3, student 2026-12-10)
