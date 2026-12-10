@@ -201,6 +201,46 @@ def test_wrong_address_is_an_os_error():
     raises(OSError, P.PCA9685Servos(P.FakeBus(address=0x41)).start)
 
 
+def mode1_writes(bus):
+    return [v for r, v in bus.writes if r == P.MODE1]
+
+
+def test_ff_mode1_read_never_puts_sub_or_extclk_bits_in():
+    # 2026-12-10 14:56: reads came back 0xFF during close(); the old read-modify-write wrote 0x7F
+    bus, drv = started()
+    drv.set_pulse_us(P.PAN_CH, 1500)
+    SEEN["commands"] += 1
+    bus.ff_reads = {P.MODE1}
+    r = drv.close()
+    assert not r["asleep"] and r["released"] == [0, 1], r          # the bad read is reported ...
+    assert set(mode1_writes(bus)) <= {P.MODE1_ASLEEP, P.MODE1_AWAKE}, mode1_writes(bus)
+    assert bus.regs[P.MODE1] == P.MODE1_ASLEEP, hex(bus.regs[P.MODE1])   # ... and the write was right
+    bus2 = P.FakeBus()
+    bus2.ff_reads = {P.MODE1}
+    raises(P.PCA9685Error, P.PCA9685Servos(bus2).start)            # bad read in start(): stop
+    assert set(mode1_writes(bus2)) <= {P.MODE1_ASLEEP}, mode1_writes(bus2)
+
+
+def test_fake_bus_models_the_sticky_extclk_the_old_code_risked():
+    bus = P.FakeBus()                                              # power-on: asleep
+    bus.write_byte_data(P.ADDRESS, P.MODE1, (0xFF & 0x7F) | P.MODE1_SLEEP)   # positive control: old code
+    bus.write_byte_data(P.ADDRESS, P.MODE1, P.MODE1_AWAKE)
+    assert bus.regs[P.MODE1] & P.MODE1_EXTCLK, hex(bus.regs[P.MODE1])        # sticks: PWM would be dead
+    awake = P.FakeBus()
+    awake.regs[P.MODE1] = P.MODE1_AWAKE
+    awake.write_byte_data(P.ADDRESS, P.MODE1, 0x7F)                # while awake it is not taken
+    assert not awake.regs[P.MODE1] & P.MODE1_EXTCLK                # (matches the real chip: 0xBF, bit 6 = 0)
+
+
+def test_start_from_the_state_the_old_close_left():
+    bus = P.FakeBus()
+    bus.regs[P.MODE1] = 0xBF                                       # read on the real chip at 14:57:59
+    bus.regs[P.PRE_SCALE] = 121
+    st = P.PCA9685Servos(bus, channels=(10,)).start()
+    assert st["before"]["mode1"] == 0xBF and bus.regs[P.MODE1] == P.MODE1_AWAKE, (st, hex(bus.regs[P.MODE1]))
+    assert not bus.regs[P.MODE1] & (P.MODE1_SUB_BITS | P.MODE1_EXTCLK)  # 0x71 / 0x72 / 0x74 gone
+
+
 # --- glide ----------------------------------------------------------------------------------------------
 def test_glide_points_respect_the_speed():
     for a, b in ((1500, 1600), (1600, 1400), (1400, 1500), (1500, 1503)):
@@ -228,9 +268,36 @@ def test_tool_dry_run_passes_and_logs_every_command():
         us = [float(r["applied_us"]) for r in rows if r["ch"] == ch]
         assert (min(us), max(us), us[-1]) == (low, high, L.LASER_SERVO_CENTER_US), (ch, min(us), max(us))
     assert forbidden_writes(bus) == [], forbidden_writes(bus)
-    assert bus.regs[P.MODE1] & P.MODE1_SLEEP and bus.closed
+    assert bus.regs[P.MODE1] == P.MODE1_ASLEEP and s["post_mode1"] == P.MODE1_ASLEEP and bus.closed
     SEEN["tool_runs"] += 1
     SEEN["tool_distinct"] = max(SEEN["tool_distinct"], s["distinct_counts"])
+
+
+def test_tool_drives_only_the_chosen_channel_10():
+    bus = P.FakeBus()
+    code, rows, header, lines = run_tool(bus, argv=["--channels", "10"])
+    s = header["summary"]
+    assert code == 0 and lines[-1] == "RESULT PASS", lines[-6:]
+    assert len(rows) == s["commands"] == 1 + 200 and {r["ch"] for r in rows} == {"10"}, (len(rows), s)
+    assert {r["step"] for r in rows} == {"1", "2"} and header["settings"]["channels"] == [10]
+    ch10 = set(range(P.led_reg(10), P.led_reg(10) + 4))
+    assert {r for r, _ in bus.writes} <= ch10 | {P.MODE1, P.PRE_SCALE}, sorted({r for r, _ in bus.writes})
+    assert all(P.decode_channel(bus.regs[P.led_reg(c):P.led_reg(c) + 4])["full_off"] for c in range(16))
+    SEEN["tool_runs"] += 1
+
+
+def test_tool_refuses_bad_channel_options_before_any_write():
+    for opt in ("15", "0,15", "0,0", "16", "", "-1"):
+        bus = P.FakeBus()
+        code, rows, header, lines = run_tool(bus, argv=["--channels", opt])
+        assert code == 2 and bus.writes == [] and rows == [], (opt, code, bus.writes)
+
+
+def test_tool_stops_if_a_channel_not_chosen_is_pulsing():
+    bus = P.FakeBus()
+    bus.regs[P.led_reg(0):P.led_reg(0) + 4] = [0, 0, 0x33, 0x01]   # positive control: ch0 still pulsing
+    code, rows, header, lines = run_tool(bus, argv=["--channels", "10"])
+    assert code == 1 and bus.writes == [] and any("[0]" in ln for ln in lines), (code, lines)
 
 
 def test_tool_stops_before_any_write_if_ch15_is_not_full_off():
