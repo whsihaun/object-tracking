@@ -36,7 +36,13 @@ OSC_HZ = 25e6                # internal oscillator, nominal value (assumption: n
 MODE1, MODE2, PRE_SCALE = 0x00, 0x01, 0xFE
 LED0_ON_L = 0x06
 ALL_LED_REGS = range(0xFA, 0xFE)
-MODE1_RESTART, MODE1_AI, MODE1_SLEEP = 0x80, 0x20, 0x10
+MODE1_RESTART, MODE1_EXTCLK, MODE1_AI, MODE1_SLEEP, MODE1_ALLCALL = 0x80, 0x40, 0x20, 0x10, 0x01
+MODE1_SUB_BITS = 0x0E        # SUB1..SUB3: answer on the sub-addresses 0x71 / 0x72 / 0x74
+# MODE1 is always written as one of these two fixed values, never built from a read: on 2026-12-10
+# 14:56 a read came back 0xFF and the old read-modify-write put 0x7F (SUB1..3, and EXTCLK, which sticks
+# until a power cycle once accepted while asleep) into MODE1. ALLCALL (0x70) is the power-on default.
+MODE1_ASLEEP = MODE1_SLEEP | MODE1_AI | MODE1_ALLCALL      # 0x31
+MODE1_AWAKE = MODE1_AI | MODE1_ALLCALL                     # 0x21
 FULL_BIT = 0x10              # bit 4 of LEDn_ON_H (full ON) and of LEDn_OFF_H (full OFF, wins over full ON)
 FULL_OFF_REGS = [0x00, 0x00, 0x00, FULL_BIT]
 OSC_WAKE_S = 0.001           # datasheet: oscillator needs 500 us after SLEEP is cleared
@@ -137,19 +143,20 @@ class PCA9685Servos:
         Returns the register values read before and after.
         """
         before = {"mode1": self.read(MODE1), "mode2": self.read(MODE2), "prescale": self.read(PRE_SCALE)}
-        asleep = (before["mode1"] & ~MODE1_RESTART & 0xFF) | MODE1_SLEEP | MODE1_AI
-        self._write(MODE1, asleep)
+        self._write(MODE1, MODE1_ASLEEP)                    # fixed value: clears SUB1..3, never EXTCLK
+        mode1 = self.read(MODE1)
+        if (mode1 & ~MODE1_RESTART & 0xFF) != MODE1_ASLEEP:
+            raise PCA9685Error(f"MODE1 read back 0x{mode1:02X} after writing 0x{MODE1_ASLEEP:02X}")
         self._write(PRE_SCALE, self.prescale)
         if self.read(PRE_SCALE) != self.prescale:
             raise PCA9685Error(f"PRE_SCALE read back {self.read(PRE_SCALE)} after writing {self.prescale}")
         for ch in self.channels:
             self._write_channel(ch, FULL_OFF_REGS)
-        awake = asleep & ~MODE1_SLEEP
-        self._write(MODE1, awake)
+        self._write(MODE1, MODE1_AWAKE)
         time.sleep(OSC_WAKE_S)
         mode1 = self.read(MODE1)
-        if (mode1 & ~MODE1_RESTART & 0xFF) != awake:
-            raise PCA9685Error(f"MODE1 read back 0x{mode1:02X} after writing 0x{awake:02X}")
+        if (mode1 & ~MODE1_RESTART & 0xFF) != MODE1_AWAKE:
+            raise PCA9685Error(f"MODE1 read back 0x{mode1:02X} after writing 0x{MODE1_AWAKE:02X}")
         self.started = True
         return {"before": before, "after": {"mode1": mode1, "prescale": self.read(PRE_SCALE)}}
 
@@ -190,8 +197,8 @@ class PCA9685Servos:
             except Exception as e:                 # keep going: the other channel and SLEEP still matter
                 result["errors"].append(f"release ch{ch}: {type(e).__name__}: {e}")
         try:
-            self._write(MODE1, (self.read(MODE1) & ~MODE1_RESTART & 0xFF) | MODE1_SLEEP)
-            result["asleep"] = bool(self.read(MODE1) & MODE1_SLEEP)
+            self._write(MODE1, MODE1_ASLEEP)               # fixed value, not read-modify-write
+            result["asleep"] = (self.read(MODE1) & ~MODE1_RESTART & 0xFF) == MODE1_ASLEEP
         except Exception as e:
             result["errors"].append(f"sleep: {type(e).__name__}: {e}")
         self.started = False
@@ -204,8 +211,9 @@ class FakeBus:
     Power-on values from the datasheet: MODE1 0x11, MODE2 0x04, PRE_SCALE 0x1E, every LEDn_OFF_H 0x10
     (full OFF). Modelled rules: PRE_SCALE is written only while SLEEP is set; a block write without
     MODE1 AI puts every byte into the first register. Every write is recorded in `writes`.
-    Fault switches for positive controls: drop_writes (registers whose writes are lost) and
-    corrupt_reads (registers whose reads come back changed).
+    Fault switches for positive controls: drop_writes (registers whose writes are lost),
+    corrupt_reads (registers whose reads come back changed) and ff_reads (registers that read 0xFF,
+    as ch1 and MODE1 did on 2026-12-10 14:56). EXTCLK is modelled as sticky once written while asleep.
     """
 
     def __init__(self, address: int = ADDRESS) -> None:
@@ -217,6 +225,7 @@ class FakeBus:
         self.writes: list[tuple[int, int]] = []
         self.drop_writes: set[int] = set()
         self.corrupt_reads: set[int] = set()
+        self.ff_reads: set[int] = set()
         self.closed = False
 
     def _addr(self, addr: int) -> None:
@@ -229,6 +238,11 @@ class FakeBus:
             return
         if reg == PRE_SCALE and not self.regs[MODE1] & MODE1_SLEEP:
             return
+        if reg == MODE1:
+            sticky = self.regs[MODE1] & MODE1_EXTCLK
+            if value & MODE1_EXTCLK and not self.regs[MODE1] & MODE1_SLEEP:
+                value &= ~MODE1_EXTCLK                     # only taken while already asleep
+            value |= sticky
         self.regs[reg] = value & 0xFF
 
     def write_byte_data(self, addr: int, reg: int, value: int) -> None:
@@ -243,6 +257,8 @@ class FakeBus:
 
     def read_byte_data(self, addr: int, reg: int) -> int:
         self._addr(addr)
+        if reg in self.ff_reads:
+            return 0xFF
         value = self.regs[reg]
         return value ^ 0x01 if reg in self.corrupt_reads else value
 
