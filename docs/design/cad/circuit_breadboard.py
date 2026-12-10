@@ -883,9 +883,10 @@ def draw_host(ax, pid, x, y, w, h, hx0, hx1, title, body, fc="#1d6b45"):
     DRAWN.add(pid)
 
 
-def draw_pca180(ax, pid, X, Y, title, used_ch):
+def draw_pca180(ax, pid, X, Y, title, used_ch, ctrl="R"):
     """Adafruit-layout PCA9685 turned 180 deg: servo headers on the top edge (G row outermost, ch0 at the right),
-    terminal block on the bottom edge (V+ right), the used control header on the right edge."""
+    terminal block on the bottom edge (V+ right), the used control header on the `ctrl` edge (R or L; the two
+    headers of the Adafruit board carry the same six lines)."""
     w, h = 24.4, 10.0
     ax.add_patch(FancyBboxPatch((X, Y), w, h, boxstyle="round,pad=0,rounding_size=0.5", fc="#1f4aa8",
                                 ec="#0f2a66", lw=1.5, zorder=3))
@@ -896,10 +897,12 @@ def draw_pca180(ax, pid, X, Y, title, used_ch):
         for i, nm in enumerate(names):
             py = Y + 1.6 + i * 1.0
             gold_pin(ax, (hx, py), s=0.4, z=3.4)
-            if side == "R":
-                T(ax, hx - 0.55, py, nm, fs=5.6, color="white", ha="right", z=3.5, fontweight="bold")
+            if side == ctrl:
+                T(ax, hx + (-0.55 if side == "R" else 0.55), py, nm, fs=5.6, color="white",
+                  ha="right" if side == "R" else "left", z=3.5, fontweight="bold")
                 reg(f"{pid}.{nm}", (hx, py))
-    T(ax, X + 1.4, Y + 3.6, "(이쪽 헤더 비움)", fs=4.8, color="#c9d6f2", z=3.5, rotation=90, ha="center")
+    T(ax, X + 1.4 if ctrl == "R" else X + w - 1.4, Y + 3.6, "(이쪽 헤더 비움)", fs=4.8, color="#c9d6f2", z=3.5,
+      rotation=90, ha="center")
     tbx, tby = X + w / 2 - 1.7, Y - 1.6
     ax.add_patch(Rectangle((tbx, tby), 3.4, 1.9, fc="#2a8f4a", ec="#145c2b", lw=1.0, zorder=3.4))
     for i, nm in enumerate(("GND", "V+")):
