@@ -1,0 +1,283 @@
+{
+  "run_id": "2026-12-11-0121-servo-first",
+  "board": "jetson",
+  "csv": "2026-12-11-0121-servo-first-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "step",
+    "ch",
+    "cmd_us",
+    "applied_us",
+    "clipped",
+    "counts",
+    "readback_ok"
+  ],
+  "start_wall": "2026-12-11 01:21:06 +0900",
+  "start_monotonic_s": 13627.952391888,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "ffb8b1052bfd4bc4796d6951cdf2f72be681cf65",
+  "git_dirty": true,
+  "git_dirty_files": [
+    "M docs/design/cad/circuit_breadboard.py",
+    " M tests/test_pca9685.py",
+    " M tools/servo_first_drive.py"
+  ],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-11-2026 01:21:07 RAM 1476/7607MB (lfb 8x4MB) SWAP 0/3804MB (cached 0MB) CPU [1%@1036,0%@1036,1%@1036,1%@1036,0%@729,0%@729] GR3D_FREQ 0% cpu@49.531C soc2@48.375C soc0@48.656C gpu@49.406C tj@49.531C soc1@49.218C VDD_IN 4832mW/4832mW VDD_CPU_GPU_CV 558mW/558mW VDD_SOC 1437mW/1437mW",
+  "settings": {
+    "dry_run": false,
+    "channels": [
+      0,
+      1
+    ],
+    "bus": 7,
+    "address": 64,
+    "freq_hz": 50,
+    "prescale": 121,
+    "tick_us": 4.88,
+    "osc_hz_assumed": 25000000.0,
+    "center_us": 1500.0,
+    "limits_us": [
+      1400.0,
+      1600.0
+    ],
+    "swing_us": 100.0,
+    "cycles": 1,
+    "together": false,
+    "speed_us_s": 100.0,
+    "dt_s": 0.02,
+    "registers_before": {
+      "mode1": 177,
+      "mode2": 4,
+      "prescale": 121
+    },
+    "channels_before": {
+      "0": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "1": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "2": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "3": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "4": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "5": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "6": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "7": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "8": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "9": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "10": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "11": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "12": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "13": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "14": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "15": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      }
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-11 01:22:10 +0900",
+  "end_monotonic_s": 13691.249770081,
+  "rows_written": 402,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "commands": 402,
+    "clipped": 0,
+    "distinct_counts": 84,
+    "readback_mismatches": 0,
+    "close": {
+      "released": [
+        0,
+        1
+      ],
+      "asleep": true,
+      "errors": []
+    },
+    "post_mode1": 177,
+    "post_channels": {
+      "0": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "1": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "2": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "3": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "4": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "5": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "6": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "7": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "8": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "9": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "10": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "11": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "12": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "13": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "14": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "15": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      }
+    },
+    "post_ok": true
+  }
+}

@@ -1,0 +1,274 @@
+{
+  "run_id": "2026-12-10-1518-servo-first",
+  "board": "jetson",
+  "csv": "2026-12-10-1518-servo-first-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "step",
+    "ch",
+    "cmd_us",
+    "applied_us",
+    "clipped",
+    "counts",
+    "readback_ok"
+  ],
+  "start_wall": "2026-12-10 15:18:06 +0900",
+  "start_monotonic_s": 741964.802320284,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "ffb8b1052bfd4bc4796d6951cdf2f72be681cf65",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-10-2026 15:18:06 RAM 2357/7607MB (lfb 2x4MB) SWAP 0/3804MB (cached 0MB) CPU [1%@729,0%@729,1%@729,0%@729,0%@729,0%@729] GR3D_FREQ 0% cpu@47.187C soc2@46.062C soc0@46.312C gpu@47.343C tj@47.125C soc1@46.843C VDD_IN 4832mW/4832mW VDD_CPU_GPU_CV 598mW/598mW VDD_SOC 1437mW/1437mW",
+  "settings": {
+    "dry_run": false,
+    "channels": [
+      10
+    ],
+    "bus": 7,
+    "address": 64,
+    "freq_hz": 50,
+    "prescale": 121,
+    "tick_us": 4.88,
+    "osc_hz_assumed": 25000000.0,
+    "center_us": 1500.0,
+    "limits_us": [
+      1400.0,
+      1600.0
+    ],
+    "speed_us_s": 100.0,
+    "dt_s": 0.02,
+    "registers_before": {
+      "mode1": 177,
+      "mode2": 4,
+      "prescale": 121
+    },
+    "channels_before": {
+      "0": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "1": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "2": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "3": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "4": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "5": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "6": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "7": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "8": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "9": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "10": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "11": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "12": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "13": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "14": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "15": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      }
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-10 15:18:34 +0900",
+  "end_monotonic_s": 741993.181102539,
+  "rows_written": 201,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "commands": 201,
+    "clipped": 0,
+    "distinct_counts": 42,
+    "readback_mismatches": 0,
+    "close": {
+      "released": [
+        10
+      ],
+      "asleep": true,
+      "errors": []
+    },
+    "post_mode1": 177,
+    "post_channels": {
+      "0": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "1": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "2": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "3": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "4": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "5": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "6": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "7": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "8": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "9": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "10": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "11": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "12": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "13": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "14": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "15": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      }
+    },
+    "post_ok": true
+  }
+}
