@@ -242,6 +242,74 @@ def test_start_from_the_state_the_old_close_left():
     assert not bus.regs[P.MODE1] & (P.MODE1_SUB_BITS | P.MODE1_EXTCLK)  # 0x71 / 0x72 / 0x74 gone
 
 
+# --- one chip, two processes (laser ch0 / ch1, mover ch12 / ch13) ----------------------------------------
+def laser_busy_bus(mode1=P.MODE1_AWAKE, prescale=121):
+    """The chip as the laser process leaves it while running: awake, 50 Hz, ch0 pulsing at 307 counts."""
+    bus = P.FakeBus()
+    bus.regs[P.MODE1], bus.regs[P.PRE_SCALE] = mode1, prescale
+    bus.regs[P.led_reg(0):P.led_reg(0) + 4] = [0, 0, 0x33, 0x01]
+    return bus
+
+
+def mover_driver(bus):
+    return P.PCA9685Servos(bus, P.ADDRESS, (L.MOVER_LOWER_CH, L.MOVER_UPPER_CH), L.MOVER_PULSE_US)
+
+
+def test_owner_table_is_the_one_the_driver_uses():
+    assert (P.PAN_CH, P.TILT_CH, P.LASER_CH) == (0, 1, 15)
+    assert L.PCA_CHANNEL_OWNER == {0: "laser", 1: "laser", 15: "laser", 12: "mover", 13: "mover"}
+
+
+def test_mover_joins_a_chip_the_laser_is_using_and_leaves_it_awake():
+    bus = laser_busy_bus()
+    ch0_before = bus.regs[P.led_reg(0):P.led_reg(0) + 4]
+    drv = mover_driver(bus)
+    st = drv.start()
+    assert st["mode"] == "joined" and st["others_pulsing"] == [0], st
+    assert not [w for w in bus.writes if w[0] in (P.MODE1, P.PRE_SCALE)], bus.writes   # chip registers untouched
+    drv.set_pulse_us(12, 1500)
+    drv.set_pulse_us(13, 1600)
+    SEEN["commands"] += 2
+    r = drv.close()
+    assert r["released"] == [12, 13] and not r["asleep"] and r["others_pulsing"] == [0] and not r["errors"], r
+    assert bus.regs[P.led_reg(0):P.led_reg(0) + 4] == ch0_before and bus.regs[P.MODE1] == P.MODE1_AWAKE
+    assert all(not P.led_reg(0) <= reg < P.led_reg(2) for reg, _ in bus.writes), "wrote a laser channel"
+    # control: with no other channel pulsing, the same close puts the chip to sleep
+    bus = laser_busy_bus()
+    bus.regs[P.led_reg(0):P.led_reg(0) + 4] = P.FULL_OFF_REGS
+    drv = mover_driver(bus)
+    assert drv.start()["mode"] == "joined"
+    r = drv.close()
+    assert r["asleep"] and r["others_pulsing"] == [], r
+
+
+def test_adopt_keeps_the_pose_a_mover_run_left_and_control_turns_it_off():
+    for adopt in (True, False):
+        bus = laser_busy_bus()
+        counts = round(1600 / mover_driver(bus).tick_us)
+        bus.regs[P.led_reg(12):P.led_reg(12) + 4] = [0, 0, counts & 0xFF, counts >> 8]
+        drv = mover_driver(bus)
+        st = drv.start(adopt=adopt)
+        ch12 = drv.read_channel(12)
+        if adopt:                                                  # pulse kept, no write to ch12
+            assert list(st["adopted"]) == [12] and abs(drv.last_us[12] - 1600) < drv.tick_us, st
+            assert ch12["off"] == counts and not ch12["full_off"], ch12
+            assert not [w for w in bus.writes if P.led_reg(12) <= w[0] < P.led_reg(13)], bus.writes
+        else:                                                      # control: full OFF as before
+            assert st["adopted"] == {} and ch12["full_off"] and drv.last_us[12] is None, (st, ch12)
+        assert drv.read_channel(13)["full_off"] and drv.last_us[13] is None
+
+
+def test_owner_path_refuses_when_another_channel_pulses():
+    for mode1, prescale in ((P.MODE1_ASLEEP, 121), (P.MODE1_AWAKE, 30)):   # asleep / awake at another rate
+        bus = laser_busy_bus(mode1, prescale)
+        e = raises(P.PCA9685Error, mover_driver(bus).start)
+        assert "[0]" in str(e) and bus.writes == [], (e, bus.writes)
+    bus = laser_busy_bus(P.MODE1_ASLEEP)                           # control: no other pulse -> owner path
+    bus.regs[P.led_reg(0):P.led_reg(0) + 4] = P.FULL_OFF_REGS
+    assert mover_driver(bus).start()["mode"] == "owner"
+
+
 # --- glide ----------------------------------------------------------------------------------------------
 def test_glide_points_respect_the_speed():
     for a, b in ((1500, 1600), (1600, 1400), (1400, 1500), (1500, 1503)):
@@ -381,10 +449,24 @@ def test_tool_refuses_bad_swing_options_before_any_write():
         code, rows, header, lines = run_tool(bus, argv=["--swing-us", opt])
         assert code == 2 and bus.writes == [] and rows == [], (opt, code, bus.writes)
         assert "--swing-us" in lines[0], (opt, lines)
-    for opt in ("5", "1000"):                                      # both ends are accepted
-        code, rows, header, lines = run_tool(P.FakeBus(), argv=["--channels", "10", "--swing-us", opt])
+    for opt in ("5", "1000"):                                      # both ends are accepted (laser channel)
+        code, rows, header, lines = run_tool(P.FakeBus(), argv=["--channels", "0", "--swing-us", opt])
         us = [float(r["applied_us"]) for r in rows]
         assert code == 0 and max(us) - min(us) == 2 * float(opt), (opt, code, min(us), max(us))
+
+
+def test_tool_gives_the_wide_swing_only_to_the_laser_channels():
+    lo, hi = T.mover_band_us(L.LASER_SERVO_CENTER_US)
+    assert T.WIDE_CHANNELS == (0, 1) and T.MOVER_CHANNELS == (12, 13), (T.WIDE_CHANNELS, T.MOVER_CHANNELS)
+    code, rows, header, lines = run_tool(P.FakeBus(), argv=["--channels", "1,8,10", "--swing-us", "1000",
+                                                            "--together"])
+    assert code == 0 and header["summary"]["clipped"] == 0, lines[-4:]
+    span = {ch: (min(float(r["applied_us"]) for r in rows if r["ch"] == ch),
+                 max(float(r["applied_us"]) for r in rows if r["ch"] == ch)) for ch in ("1", "8", "10")}
+    assert span["1"] == (500.0, 2500.0), span                      # control: the laser tilt gets the wide swing
+    assert span["8"] == span["10"] == (lo, hi), span               # any other channel: the mover band only
+    assert header["settings"]["wide_channels"] == [1], header["settings"]
+    SEEN["tool_runs"] += 1
 
 
 def test_tool_refuses_bad_channel_options_before_any_write():

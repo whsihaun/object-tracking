@@ -19,10 +19,11 @@ MG90S range on 2026-12-11 01:37). The band in hw/limits.py still clips every com
 the centre at once: how far a servo jumps there depends on where it rests, which no swing can limit (a
 hobby servo reports no position).
 
-Target mover channels (MOVER_CHANNELS, the student's wiring of 2026-12-11 03:26: ch12 / ch13) are cut further, before the
-driver, to the part of both mover joint ranges that is symmetric around the centre: the turning direction
-is not checked on the Jetson, and mover/target_mover.py keeps unchecked servos symmetric so they stay
-inside the wedges even if one turns the other way.
+Fail-safe band: only the laser servo channels (ch0 pan, ch1 tilt; hw/limits.py owner table) get the wide
+swing. Every other channel (the target mover on ch12 / ch13, or a servo plugged anywhere else) is cut
+further, before the driver, to the part of both mover joint ranges that is symmetric around the centre
+(about +/-20 deg): a mover servo on an unexpected channel then still stays inside its wedges, even if it
+turns the other way (mover/target_mover.py keeps unchecked servos symmetric for the same reason).
 
 --cycles N repeats the out-and-back swing N times per glide (default 1). --together glides every chosen
 channel at the same time, one command each per 20 ms period, in one step after the one-by-one centring
@@ -66,7 +67,8 @@ from src.logger import RunLogger                             # noqa: E402
 DT_S = 1.0 / P.SERVO_FREQ_HZ                                 # one command per PWM period
 SWING_MIN_US = 5.0                                           # about one PCA9685 count (4.88 us at 50 Hz)
 CYCLES_MAX = 20                                              # 20 x 4 s = 80 s at the default swing
-MOVER_CHANNELS = (12, 13)                                    # target mover servos on PCA9685 #1 (2026-12-11 03:26)
+MOVER_CHANNELS = (L.MOVER_LOWER_CH, L.MOVER_UPPER_CH)       # target mover servos on PCA9685 #1 (2026-12-11 03:26)
+WIDE_CHANNELS = (L.LASER_PAN_CH, L.LASER_TILT_CH)            # the only channels allowed the wide swing
 EXTRA_FIELDS = ("step", "ch", "cmd_us", "applied_us", "clipped", "counts", "readback_ok")
 NAMES = {P.PAN_CH: "ch0 (pan)", P.TILT_CH: "ch1 (tilt)"}
 
@@ -75,12 +77,7 @@ def name(ch: int) -> str:
     return NAMES.get(ch, f"ch{ch} (mover)" if ch in MOVER_CHANNELS else f"ch{ch}")
 
 
-def on_jetson(model_path="/proc/device-tree/model") -> bool:
-    """True only on a Jetson. On the Raspberry Pi the same 0x40 ch0 / ch1 are the target mover."""
-    try:
-        return "NVIDIA Jetson" in Path(model_path).read_text(errors="ignore")
-    except OSError:
-        return False
+on_jetson = P.on_jetson                                      # PCA9685 #1 on bus 7 exists only there
 
 
 def parse_channels(text: str) -> tuple[int, ...]:
@@ -186,15 +183,17 @@ def run(argv=None, bus=None, wait=None, model_path="/proc/device-tree/model", ou
         return 1
     live = [ch for ch in range(15) if ch not in chans and not states[ch]["full_off"]]
     if live:
-        out(f"FAIL  channel(s) {live} not chosen but not full OFF (a pulse may be going out); nothing written.")
+        hint = (" The target mover holds its pose between runs: `.venv/bin/python mover/target_mover.py --release`."
+                if set(live) & set(MOVER_CHANNELS) else "")
+        out(f"FAIL  channel(s) {live} not chosen but not full OFF (a pulse may be going out); nothing written.{hint}")
         return 1
 
     run_id = a.run_id or time.strftime("%Y-%m-%d-%H%M") + ("-servo-dryrun" if a.dry_run else "-servo-first")
     out_dir = a.out_dir or (tempfile.mkdtemp(prefix="servo-dryrun-") if a.dry_run else None)
     speed = L.LASER_SERVO_FIRST_RUN_SPEED_US_S
     up, down = center + swing, center - swing
-    # per channel (high, low): mover channels kept inside their symmetric band before the driver clips
-    swing_of = {ch: (min(up, mover_hi), max(down, mover_lo)) if ch in MOVER_CHANNELS else (up, down)
+    # per channel (high, low): every channel but the laser servos kept inside the mover band (fail-safe)
+    swing_of = {ch: (up, down) if ch in WIDE_CHANNELS else (min(up, mover_hi), max(down, mover_lo))
                 for ch in chans}
     seqs = {ch: swing_of[ch] * cycles + (center,) for ch in chans}
     settings = {"dry_run": a.dry_run, "channels": list(chans), "bus": P.BUS, "address": P.ADDRESS,
@@ -202,6 +201,7 @@ def run(argv=None, bus=None, wait=None, model_path="/proc/device-tree/model", ou
                 "osc_hz_assumed": P.OSC_HZ, "center_us": center, "limits_us": [low, high],
                 "swing_us": swing, "cycles": cycles, "together": a.together, "speed_us_s": speed,
                 "mover_channels": [ch for ch in chans if ch in MOVER_CHANNELS], "mover_band_us": [mover_lo, mover_hi],
+                "wide_channels": [ch for ch in chans if ch in WIDE_CHANNELS],
                 "targets_us": {str(ch): list(swing_of[ch]) for ch in chans}, "dt_s": DT_S, "registers_before": regs,
                 "channels_before": {str(k): v for k, v in states.items()}}
     log = RunLogger(run_id, out_dir=out_dir, extra_fields=EXTRA_FIELDS, settings=settings)
@@ -240,7 +240,8 @@ def run(argv=None, bus=None, wait=None, model_path="/proc/device-tree/model", ou
     for ch in chans:
         if swing_of[ch] != (up, down):
             out(f"  {name(ch)}: glide kept to {swing_of[ch][1]:.0f}..{swing_of[ch][0]:.0f} us, the part of the mover "
-                f"joint limits symmetric around {center:.0f} us ({mover_lo:.0f}..{mover_hi:.0f} us, direction unchecked)")
+                f"joint limits symmetric around {center:.0f} us ({mover_lo:.0f}..{mover_hi:.0f} us, direction unchecked; "
+                "only ch0 / ch1 get the wide swing)")
     swings = f"{up:.0f} -> {down:.0f}" if cycles == 1 else f"({up:.0f} -> {down:.0f}) x {cycles}"
     glide_text = (f"glide {center:.0f} -> {swings} -> {center:.0f} us at {speed:.0f} us/s "
                   f"(about {4 * cycles * swing / speed:.1f} s)")

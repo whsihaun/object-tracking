@@ -43,7 +43,20 @@ LASER_SERVO_CENTER_US = 1500.0
 LASER_SERVO_FIRST_RUN_US = (500.0, 2500.0)   # every command is clipped into this band (src/pca9685.py)
 LASER_SERVO_FIRST_RUN_SPEED_US_S = 100.0     # glide speed between commands, ~9 deg/s
 
-# --- Target mover (Raspberry Pi 3B + PCA9685 #2, MG90S x 2) --------------------------------------
+# --- PCA9685 #1 channel owners (Jetson, I2C bus 7, 0x40) -----------------------------------------
+# One chip, two processes (laser and target mover). Each process writes only the LEDn registers of
+# its own channels. The chip-wide registers (MODE1 sleep / wake, PRE_SCALE) are written only by a
+# process that finds no other channel pulsing (src/pca9685.py start / close). Source: the student's
+# wiring and decisions 2026-12-10 16:10 (mover on the Jetson), 22:27 (PCA #2 dropped), 2026-12-11
+# 03:26 (mover on ch12 / ch13). Which servo is on ch12 (lower) and ch13 (upper) is an assumption
+# checked on the first mover drive (sweep_first: lower period 6 s, upper 4 s).
+LASER_PAN_CH, LASER_TILT_CH, LASER_SWITCH_CH = 0, 1, 15
+MOVER_LOWER_CH, MOVER_UPPER_CH = 12, 13
+PCA_CHANNEL_OWNER = {LASER_PAN_CH: "laser", LASER_TILT_CH: "laser", LASER_SWITCH_CH: "laser",
+                     MOVER_LOWER_CH: "mover", MOVER_UPPER_CH: "mover"}
+
+# --- Target mover (Jetson PCA9685 #1 ch12 / ch13 since 2026-12-11, MG90S x 2) --------------------
+# (Until 2026-12-10 it ran on a Raspberry Pi 3B + PCA9685 #2; the values below did not change.)
 # Joint convention (docs/design/04_target_mover.md section 3, seen from the camera):
 #   q1 = shoulder angle from horizontal; servo centre 90 deg = stick 1 vertical
 #   q2 = elbow angle relative to stick 1; servo centre -90 deg (horn option B)

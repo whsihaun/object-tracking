@@ -3,7 +3,8 @@
 Library decision D3 = smbus2, student 2026-12-10 (installed in the project .venv, which is created with
 --system-site-packages so the apt OpenCV (GStreamer) and Jetson.GPIO stay visible).
 
-Channels (docs/design/03 section 2): ch0 laser pan, ch1 laser tilt, ch15 laser switch (MPS2222A base).
+Channels (docs/design/03 section 2, owner table in hw/limits.py): ch0 laser pan, ch1 laser tilt, ch15
+laser switch (MPS2222A base), ch12 / ch13 target mover. One driver object writes only its own channels.
 This driver writes only
   - MODE1 (sleep / wake / auto-increment) and PRE_SCALE (while asleep, as the datasheet requires),
   - the four LEDn registers of the servo channels it was built with (default ch0, ch1).
@@ -11,6 +12,12 @@ Every other register is refused before anything goes on the bus: ch15 (the laser
 src/safety.py through a LaserOutput, not written yet), the ALL_LED registers 0xFA..0xFD (they would
 write all 16 channels, ch15 included), MODE2 and the sub-addresses. Every channel write is read back;
 a mismatch raises (stop at the first anomaly, AGENTS.md 5-1).
+
+One chip, two processes (laser, target mover; hw/limits.py PCA_CHANNEL_OWNER). start() joins a chip that
+is already awake at this prescale without touching MODE1 / PRE_SCALE, so the other process's servos keep
+their pulse; it owns the chip (sleep, prescale, wake) only when no other channel is pulsing. close()
+puts the chip to sleep only when no other channel is pulsing. start(adopt=True) keeps a pulse already on
+its own channels (the target mover holds its pose between runs, docs/design/16 section 7).
 
 Pulses are commanded in microseconds and clipped into the limits given (hw/limits.py). The pulse ->
 angle map is not here: it is measured later and lives in the calibration module (AGENTS.md 5-5).
@@ -24,12 +31,13 @@ from __future__ import annotations
 
 import math
 import time
+from pathlib import Path
 
 from hw import limits as L
 
 BUS = 7                      # Jetson 40-pin header pins 3 / 5 (i2cdetect -y -r 7 shows 0x40 and 0x70)
 ADDRESS = 0x40
-PAN_CH, TILT_CH, LASER_CH = 0, 1, 15
+PAN_CH, TILT_CH, LASER_CH = L.LASER_PAN_CH, L.LASER_TILT_CH, L.LASER_SWITCH_CH
 SERVO_FREQ_HZ = 50
 OSC_HZ = 25e6                # internal oscillator, nominal value (assumption: not measured)
 
@@ -70,6 +78,14 @@ def decode_channel(regs) -> dict:
     on_l, on_h, off_l, off_h = regs
     return {"on": on_l | ((on_h & 0x0F) << 8), "off": off_l | ((off_h & 0x0F) << 8),
             "full_on": bool(on_h & FULL_BIT), "full_off": bool(off_h & FULL_BIT)}
+
+
+def on_jetson(model_path="/proc/device-tree/model") -> bool:
+    """True only on a Jetson: PCA9685 #1 on bus 7 exists only there."""
+    try:
+        return "NVIDIA Jetson" in Path(model_path).read_text(errors="ignore")
+    except OSError:
+        return False
 
 
 def open_bus(bus: int = BUS):
@@ -136,29 +152,63 @@ class PCA9685Servos:
             raise PCA9685Error(f"ch{ch} read back {back} after writing {list(regs)}")
 
     # --- life cycle -------------------------------------------------------------------------------
-    def start(self) -> dict:
-        """Sleep, set the prescale, put every servo channel at full OFF, then wake. No pulse comes out.
+    def start(self, adopt: bool = False) -> dict:
+        """Get the chip ready for this driver's channels. No new pulse comes out.
 
-        Full OFF goes in before the wake, so a previous run that died while pulsing cannot resume.
-        Returns the register values read before and after.
+        Chip already awake at this prescale -> join: MODE1 and PRE_SCALE are not written, so servos of
+        another process keep their pulse. Each own channel goes to full OFF, or with adopt=True keeps a
+        servo pulse already on it (inside this driver's limits): last_us then holds that pulse.
+        Otherwise -> own the chip: refused if any other channel is not full OFF (sleeping would stop
+        it, or waking would resume a stale pulse no process owns); then sleep, prescale, own channels
+        full OFF, wake. Full OFF goes in before the wake, so a run that died while pulsing cannot resume.
+        Returns the register values read before and after, the mode, the adopted pulses and the other
+        channels found pulsing.
         """
         before = {"mode1": self.read(MODE1), "mode2": self.read(MODE2), "prescale": self.read(PRE_SCALE)}
-        self._write(MODE1, MODE1_ASLEEP)                    # fixed value: clears SUB1..3, never EXTCLK
-        mode1 = self.read(MODE1)
-        if (mode1 & ~MODE1_RESTART & 0xFF) != MODE1_ASLEEP:
-            raise PCA9685Error(f"MODE1 read back 0x{mode1:02X} after writing 0x{MODE1_ASLEEP:02X}")
-        self._write(PRE_SCALE, self.prescale)
-        if self.read(PRE_SCALE) != self.prescale:
-            raise PCA9685Error(f"PRE_SCALE read back {self.read(PRE_SCALE)} after writing {self.prescale}")
-        for ch in self.channels:
-            self._write_channel(ch, FULL_OFF_REGS)
-        self._write(MODE1, MODE1_AWAKE)
-        time.sleep(OSC_WAKE_S)
+        states = {ch: self.read_channel(ch) for ch in range(16)}
+        others = [ch for ch in range(16) if ch not in self.channels and not states[ch]["full_off"]]
+        awake = (before["mode1"] & ~MODE1_RESTART & 0xFF) == MODE1_AWAKE
+        adopted = {}
+        if awake and before["prescale"] == self.prescale:
+            mode = "joined"
+            for ch in self.channels:
+                us = self._servo_pulse_us(states[ch])
+                if adopt and us is not None:
+                    self.last_us[ch] = us
+                    adopted[ch] = us
+                else:
+                    self._write_channel(ch, FULL_OFF_REGS)
+        else:
+            if others:
+                state = "awake at PRE_SCALE %d" % before["prescale"] if awake else "asleep"
+                raise PCA9685Error(f"channel(s) {others} are not full OFF and the chip is {state} "
+                                   f"(MODE1 0x{before['mode1']:02X}): taking the chip over would stop or "
+                                   "resume them; nothing written")
+            mode = "owner"
+            self._write(MODE1, MODE1_ASLEEP)                    # fixed value: clears SUB1..3, never EXTCLK
+            mode1 = self.read(MODE1)
+            if (mode1 & ~MODE1_RESTART & 0xFF) != MODE1_ASLEEP:
+                raise PCA9685Error(f"MODE1 read back 0x{mode1:02X} after writing 0x{MODE1_ASLEEP:02X}")
+            self._write(PRE_SCALE, self.prescale)
+            if self.read(PRE_SCALE) != self.prescale:
+                raise PCA9685Error(f"PRE_SCALE read back {self.read(PRE_SCALE)} after writing {self.prescale}")
+            for ch in self.channels:
+                self._write_channel(ch, FULL_OFF_REGS)
+            self._write(MODE1, MODE1_AWAKE)
+            time.sleep(OSC_WAKE_S)
         mode1 = self.read(MODE1)
         if (mode1 & ~MODE1_RESTART & 0xFF) != MODE1_AWAKE:
-            raise PCA9685Error(f"MODE1 read back 0x{mode1:02X} after writing 0x{MODE1_AWAKE:02X}")
+            raise PCA9685Error(f"MODE1 read back 0x{mode1:02X}, expected 0x{MODE1_AWAKE:02X} (awake)")
         self.started = True
-        return {"before": before, "after": {"mode1": mode1, "prescale": self.read(PRE_SCALE)}}
+        return {"before": before, "after": {"mode1": mode1, "prescale": self.read(PRE_SCALE)}, "mode": mode,
+                "adopted": adopted, "others_pulsing": others}
+
+    def _servo_pulse_us(self, state: dict):
+        """A plain servo pulse (ON = 0, OFF = counts, no full bits) inside this driver's limits -> us, else None."""
+        if state["full_on"] or state["full_off"] or state["on"] != 0 or state["off"] == 0:
+            return None
+        us = state["off"] * self.tick_us
+        return us if self.limits[0] - self.tick_us <= us <= self.limits[1] + self.tick_us else None
 
     def counts_for(self, us: float) -> int:
         return int(round(us / self.tick_us))
@@ -188,8 +238,9 @@ class PCA9685Servos:
         self.last_us[ch] = None
 
     def close(self) -> dict:
-        """Full OFF on every servo channel, then SLEEP. Tries every step even if one fails; safe twice."""
-        result = {"released": [], "asleep": False, "errors": []}
+        """Full OFF on every own channel, then SLEEP unless another channel is still pulsing (another
+        process owns it). Tries every step even if one fails; safe twice; works without start()."""
+        result = {"released": [], "asleep": False, "others_pulsing": [], "errors": []}
         for ch in self.channels:
             try:
                 self.release(ch)
@@ -197,10 +248,16 @@ class PCA9685Servos:
             except Exception as e:                 # keep going: the other channel and SLEEP still matter
                 result["errors"].append(f"release ch{ch}: {type(e).__name__}: {e}")
         try:
-            self._write(MODE1, MODE1_ASLEEP)               # fixed value, not read-modify-write
-            result["asleep"] = (self.read(MODE1) & ~MODE1_RESTART & 0xFF) == MODE1_ASLEEP
-        except Exception as e:
-            result["errors"].append(f"sleep: {type(e).__name__}: {e}")
+            result["others_pulsing"] = [ch for ch in range(16)
+                                        if ch not in self.channels and not self.read_channel(ch)["full_off"]]
+        except Exception as e:                     # the bus is failing: still try to sleep below
+            result["errors"].append(f"read other channels: {type(e).__name__}: {e}")
+        if not result["others_pulsing"]:
+            try:
+                self._write(MODE1, MODE1_ASLEEP)           # fixed value, not read-modify-write
+                result["asleep"] = (self.read(MODE1) & ~MODE1_RESTART & 0xFF) == MODE1_ASLEEP
+            except Exception as e:
+                result["errors"].append(f"sleep: {type(e).__name__}: {e}")
         self.started = False
         return result
 
