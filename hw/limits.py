@@ -32,10 +32,15 @@ SAFETY_WATCHDOG_S = 0.05            # control loop not updated for longer -> OFF
 # Laser pan / tilt servos, first drive (PCA9685 #1 ch0 pan / ch1 tilt, tools/servo_first_drive.py).
 # Pulse widths, not angles: the pulse -> angle map is measured later (03 section 3) and lives in the
 # calibration module. Agent assumptions, plan approved by the student 2026-12-10 (session from 14:34):
-# MG90S 500..2500 us = 180 deg (03) gives ~11.1 us/deg, so the band below is about +/-9 deg, inside
-# the design ranges (pan -19..+15, tilt -11..+14 deg). Servos lie loose on the desk for this drive.
+# MG90S 500..2500 us = 180 deg (03) gives ~11.1 us/deg, so the first band, 1400..1600 us, was about
+# +/-9 deg, inside the design ranges (pan -19..+15, tilt -11..+14 deg), with the servos loose on the desk.
+# Widened by the student's decision 2026-12-11 01:37 ("한계도 애초에 내가 정했는데 내가 풀겠다"): +/-9 deg
+# showed nothing on the rig, so the band is now the whole MG90S pulse range assumed in 03 (MOVER_PULSE_US).
+# The swing of a run is chosen with tools/servo_first_drive.py --swing-us. This band is for the drive
+# tests only: the laser stays OFF there (ch15 refused), and laser runs still need LASER_PAN_DEG /
+# LASER_TILT_DEG. Target mover channels on this PCA9685 are cut further by the tool (MOVER_* below).
 LASER_SERVO_CENTER_US = 1500.0
-LASER_SERVO_FIRST_RUN_US = (1400.0, 1600.0)  # every command is clipped into this band (src/pca9685.py)
+LASER_SERVO_FIRST_RUN_US = (500.0, 2500.0)   # every command is clipped into this band (src/pca9685.py)
 LASER_SERVO_FIRST_RUN_SPEED_US_S = 100.0     # glide speed between commands, ~9 deg/s
 
 # --- Target mover (Raspberry Pi 3B + PCA9685 #2, MG90S x 2) --------------------------------------

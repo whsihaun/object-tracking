@@ -86,7 +86,8 @@ def test_prescale_and_counts():
 
 
 def test_limits_are_the_approved_values():
-    assert L.LASER_SERVO_CENTER_US == 1500.0 and L.LASER_SERVO_FIRST_RUN_US == (1400.0, 1600.0)
+    # widened from (1400, 1600) by the student's decision 2026-12-11 01:37
+    assert L.LASER_SERVO_CENTER_US == 1500.0 and L.LASER_SERVO_FIRST_RUN_US == (500.0, 2500.0)
     assert L.LASER_SERVO_FIRST_RUN_SPEED_US_S == 100.0
     low, high = L.LASER_SERVO_FIRST_RUN_US
     assert low < L.LASER_SERVO_CENTER_US < high
@@ -133,11 +134,11 @@ def test_pulse_is_written_and_read_back():
 
 def test_commands_outside_the_band_are_clipped():
     _, drv = started()
-    hi = drv.set_pulse_us(P.PAN_CH, 1700)
-    lo = drv.set_pulse_us(P.TILT_CH, 900)
+    hi = drv.set_pulse_us(P.PAN_CH, 2700)
+    lo = drv.set_pulse_us(P.TILT_CH, 300)
     SEEN["commands"] += 2
-    assert (hi["applied_us"], hi["counts"], hi["clipped"]) == (1600.0, 328, True), hi
-    assert (lo["applied_us"], lo["counts"], lo["clipped"]) == (1400.0, 287, True), lo
+    assert (hi["applied_us"], hi["counts"], hi["clipped"]) == (2500.0, 512, True), hi
+    assert (lo["applied_us"], lo["counts"], lo["clipped"]) == (500.0, 102, True), lo
     assert drv.clipped == 2
     raises(ValueError, drv.set_pulse_us, P.PAN_CH, float("nan"))
 
@@ -261,12 +262,13 @@ def test_tool_dry_run_passes_and_logs_every_command():
     s = header["summary"]
     assert s["exit"] == "normal" and s["post_ok"] and s["clipped"] == 0 and s["readback_mismatches"] == 0, s
     assert header["rows_written"] == len(rows) == s["commands"] == 2 + 2 * 200, (len(rows), s["commands"])
-    low, high = L.LASER_SERVO_FIRST_RUN_US
+    low, high = L.LASER_SERVO_CENTER_US - 100.0, L.LASER_SERVO_CENTER_US + 100.0   # default swing 100 us
     assert all(low <= float(r["applied_us"]) <= high and r["laser_on"] == "0" for r in rows)
     assert {r["step"] for r in rows} == {"1", "2", "3", "4"}
     for ch in ("0", "1"):
         us = [float(r["applied_us"]) for r in rows if r["ch"] == ch]
         assert (min(us), max(us), us[-1]) == (low, high, L.LASER_SERVO_CENTER_US), (ch, min(us), max(us))
+    assert header["settings"]["swing_us"] == 100.0, header["settings"]  # default = the whole band
     assert forbidden_writes(bus) == [], forbidden_writes(bus)
     assert bus.regs[P.MODE1] == P.MODE1_ASLEEP and s["post_mode1"] == P.MODE1_ASLEEP and bus.closed
     SEEN["tool_runs"] += 1
@@ -284,6 +286,105 @@ def test_tool_drives_only_the_chosen_channel_10():
     assert {r for r, _ in bus.writes} <= ch10 | {P.MODE1, P.PRE_SCALE}, sorted({r for r, _ in bus.writes})
     assert all(P.decode_channel(bus.regs[P.led_reg(c):P.led_reg(c) + 4])["full_off"] for c in range(16))
     SEEN["tool_runs"] += 1
+
+
+def test_tool_swing_30_keeps_four_channels_within_30_us_of_centre():
+    bus = P.FakeBus()
+    code, rows, header, lines = run_tool(bus, argv=["--channels", "0,1,4,5", "--swing-us", "30"])
+    s, c = header["summary"], L.LASER_SERVO_CENTER_US
+    assert code == 0 and lines[-1] == "RESULT PASS", lines[-6:]
+    assert header["settings"]["swing_us"] == 30.0 and header["settings"]["channels"] == [0, 1, 4, 5]
+    assert len(rows) == s["commands"] == 4 + 4 * 60 and s["clipped"] == 0, (len(rows), s)   # 15 + 30 + 15
+    assert {r["step"] for r in rows} == {str(i) for i in range(1, 9)}
+    for ch in ("0", "1", "4", "5"):
+        us = [float(r["applied_us"]) for r in rows if r["ch"] == ch]
+        assert (min(us), max(us), us[0], us[-1]) == (c - 30, c + 30, c, c), (ch, min(us), max(us))
+    used = set().union(*(range(P.led_reg(ch), P.led_reg(ch) + 4) for ch in (0, 1, 4, 5)))
+    assert {r for r, _ in bus.writes} <= used | {P.MODE1, P.PRE_SCALE}, sorted({r for r, _ in bus.writes})
+    SEEN["tool_runs"] += 1
+
+
+def test_tool_together_moves_four_channels_in_the_same_periods():
+    bus = P.FakeBus()
+    argv = ["--channels", "0,1,4,5", "--together", "--cycles", "3"]
+    code, rows, header, lines = run_tool(bus, argv=argv)
+    s, c = header["summary"], L.LASER_SERVO_CENTER_US
+    low, high = c - 100.0, c + 100.0                               # default swing; mover band is wider
+    assert code == 0 and lines[-1] == "RESULT PASS", lines[-6:]
+    assert header["settings"]["together"] is True and header["settings"]["cycles"] == 3, header["settings"]
+    glide = [r for r in rows if r["step"] == "5"]
+    assert {r["step"] for r in rows} == {"1", "2", "3", "4", "5"}, sorted({r["step"] for r in rows})
+    assert len(glide) == 4 * (50 + 5 * 100 + 50) and len(rows) == s["commands"] == 4 + len(glide), len(rows)
+    for i in range(0, len(glide), 4):                              # one command per channel per 20 ms period
+        group = glide[i:i + 4]
+        assert [r["ch"] for r in group] == ["0", "1", "4", "5"], (i, group)
+        assert len({r["cmd_us"] for r in group}) == 1, (i, group)
+    for ch in ("0", "1", "4", "5"):
+        us = [float(r["applied_us"]) for r in glide if r["ch"] == ch]
+        assert (min(us), max(us), us[-1]) == (low, high, c), (ch, min(us), max(us), us[-1])
+        assert us.count(high) == 3 and us.count(low) == 3, (ch, us.count(high), us.count(low))
+    assert any("step 6  released [0, 1, 4, 5]" in ln for ln in lines), lines[-5:]
+    assert forbidden_writes(bus) == [] and bus.regs[P.MODE1] == P.MODE1_ASLEEP
+    SEEN["tool_runs"] += 1
+    # control: without --together the same channels glide one per step
+    code, rows, header, lines = run_tool(P.FakeBus(), argv=["--channels", "0,1,4,5", "--cycles", "3"])
+    assert code == 0 and {r["step"] for r in rows} == {str(i) for i in range(1, 9)}, lines[-3:]
+    for step, ch in zip("5678", ("0", "1", "4", "5")):
+        assert {r["ch"] for r in rows if r["step"] == step} == {ch}, (step, ch)
+
+
+def test_tool_together_failure_releases_every_channel():
+    bus = P.FakeBus()
+    def wait(msg):
+        if msg.startswith("step 4 sent"):
+            bus.corrupt_reads = {P.led_reg(4) + 2}                 # positive control: ch4 read-back fails in step 5
+    code, rows, header, lines = run_tool(bus, wait, argv=["--channels", "0,1,4,5", "--together"])
+    s = header["summary"]
+    assert code == 1 and s["exit"].startswith("exception PCA9685Error"), s["exit"]
+    assert {r["ch"] for r in rows if r["step"] == "5"} >= {"0", "1"}, rows[-4:]   # ch0 / ch1 were moving too
+    # the fault stays on, so ch4's release read-back is reported as an error and the post-check fails,
+    # while the registers themselves hold every channel full OFF and the chip asleep
+    assert s["close"]["released"] == [0, 1, 5] and any("ch4" in e for e in s["close"]["errors"]), s["close"]
+    assert not s["post_ok"] and lines[-1] == "RESULT FAIL" and bus.regs[P.MODE1] & P.MODE1_SLEEP
+    assert all(P.decode_channel(bus.regs[P.led_reg(ch):P.led_reg(ch) + 4])["full_off"] for ch in (0, 1, 4, 5, 15))
+
+
+def test_tool_keeps_mover_channels_inside_their_symmetric_band():
+    lo, hi = T.mover_band_us(L.LASER_SERVO_CENTER_US)
+    assert (round(lo, 1), round(hi, 1)) == (1277.8, 1722.2), (lo, hi)  # servo 70..110 deg (q1 70..155, q2 70..160)
+    for extra in (["--together"], []):
+        bus = P.FakeBus()
+        code, rows, header, lines = run_tool(bus, argv=["--channels", "0,12,13", "--swing-us", "500"] + extra)
+        s = header["summary"]
+        assert code == 0 and lines[-1] == "RESULT PASS" and s["clipped"] == 0, (extra, lines[-4:])
+        ch0 = [float(r["applied_us"]) for r in rows if r["ch"] == "0"]
+        assert (min(ch0), max(ch0)) == (1000.0, 2000.0), (extra, min(ch0), max(ch0))   # control: full swing
+        for ch in ("12", "13"):
+            us = [float(r["applied_us"]) for r in rows if r["ch"] == ch]
+            assert (min(us), max(us), us[-1]) == (lo, hi, 1500.0), (extra, ch, min(us), max(us))
+        assert header["settings"]["mover_channels"] == [12, 13] and header["settings"]["targets_us"]["12"] == [hi, lo]
+        assert any("ch12 (mover): glide kept to 1278..1722" in ln for ln in lines), lines[:12]
+    SEEN["tool_runs"] += 1
+
+
+def test_tool_refuses_bad_cycles_options_before_any_write():
+    for opt in ("0", "21", "1.5", "-1", "abc", ""):
+        bus = P.FakeBus()
+        code, rows, header, lines = run_tool(bus, argv=["--cycles", opt])
+        assert code == 2 and bus.writes == [] and rows == [], (opt, code, bus.writes)
+        assert "--cycles" in lines[0], (opt, lines)
+
+
+def test_tool_refuses_bad_swing_options_before_any_write():
+    for opt in ("0", "4.9", "1000.1", "1001", "-30", "nan", "inf", "abc", ""):
+        bus = P.FakeBus()
+        code, rows, header, lines = run_tool(bus, argv=["--swing-us", opt])
+        assert code == 2 and bus.writes == [] and rows == [], (opt, code, bus.writes)
+        assert "--swing-us" in lines[0], (opt, lines)
+    for opt in ("5", "1000"):                                      # both ends are accepted
+        code, rows, header, lines = run_tool(P.FakeBus(), argv=["--channels", "10", "--swing-us", opt])
+        us = [float(r["applied_us"]) for r in rows]
+        assert code == 0 and max(us) - min(us) == 2 * float(opt), (opt, code, min(us), max(us))
 
 
 def test_tool_refuses_bad_channel_options_before_any_write():
