@@ -29,6 +29,14 @@ SAFETY_CONFIRM_FRAMES = 5           # consecutive target detections before the l
 SAFETY_POS_STD_MAX_MM = 10.0        # target position std above this = tracking not stable (ball radius 20 mm)
 SAFETY_OCCLUSION_TIMEOUT_S = 0.2    # no target detection for longer than this -> OFF (12 frames at 60 Hz)
 SAFETY_WATCHDOG_S = 0.05            # control loop not updated for longer -> OFF and latch (5 ticks at 100 Hz)
+# Laser pan / tilt servos, first drive (PCA9685 #1 ch0 pan / ch1 tilt, tools/servo_first_drive.py).
+# Pulse widths, not angles: the pulse -> angle map is measured later (03 section 3) and lives in the
+# calibration module. Agent assumptions, plan approved by the student 2026-12-10 (session from 14:34):
+# MG90S 500..2500 us = 180 deg (03) gives ~11.1 us/deg, so the band below is about +/-9 deg, inside
+# the design ranges (pan -19..+15, tilt -11..+14 deg). Servos lie loose on the desk for this drive.
+LASER_SERVO_CENTER_US = 1500.0
+LASER_SERVO_FIRST_RUN_US = (1400.0, 1600.0)  # every command is clipped into this band (src/pca9685.py)
+LASER_SERVO_FIRST_RUN_SPEED_US_S = 100.0     # glide speed between commands, ~9 deg/s
 
 # --- Target mover (Raspberry Pi 3B + PCA9685 #2, MG90S x 2) --------------------------------------
 # Joint convention (docs/design/04_target_mover.md section 3, seen from the camera):
