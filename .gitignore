@@ -22,3 +22,6 @@ Thumbs.db
 *.h264
 *.mkv
 logs/raw/
+
+# terminal multiplexer client logs of unknown origin (never commit)
+tmux-client-*.log
