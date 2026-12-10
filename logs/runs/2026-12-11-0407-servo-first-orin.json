@@ -1,0 +1,309 @@
+{
+  "run_id": "2026-12-11-0407-servo-first",
+  "board": "jetson",
+  "csv": "2026-12-11-0407-servo-first-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "step",
+    "ch",
+    "cmd_us",
+    "applied_us",
+    "clipped",
+    "counts",
+    "readback_ok"
+  ],
+  "start_wall": "2026-12-11 04:07:13 +0900",
+  "start_monotonic_s": 23594.979125537,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "596162e87ad7b5b1c1186f5cc5eb076dd3bf6086",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-11-2026 04:07:14 RAM 1926/7607MB (lfb 7x4MB) SWAP 0/3804MB (cached 0MB) CPU [2%@729,0%@729,2%@1036,2%@1036,1%@729,0%@729] GR3D_FREQ 0% cpu@52.593C soc2@51.687C soc0@51.687C gpu@53.187C tj@53.187C soc1@52.593C VDD_IN 4896mW/4896mW VDD_CPU_GPU_CV 596mW/596mW VDD_SOC 1433mW/1433mW",
+  "settings": {
+    "dry_run": false,
+    "channels": [
+      0,
+      1,
+      12,
+      13
+    ],
+    "bus": 7,
+    "address": 64,
+    "freq_hz": 50,
+    "prescale": 121,
+    "tick_us": 4.88,
+    "osc_hz_assumed": 25000000.0,
+    "center_us": 1500.0,
+    "limits_us": [
+      500.0,
+      2500.0
+    ],
+    "swing_us": 100.0,
+    "cycles": 5,
+    "together": true,
+    "speed_us_s": 100.0,
+    "mover_channels": [
+      12,
+      13
+    ],
+    "mover_band_us": [
+      1277.7777777777778,
+      1722.2222222222222
+    ],
+    "targets_us": {
+      "0": [
+        1600.0,
+        1400.0
+      ],
+      "1": [
+        1600.0,
+        1400.0
+      ],
+      "12": [
+        1600.0,
+        1400.0
+      ],
+      "13": [
+        1600.0,
+        1400.0
+      ]
+    },
+    "dt_s": 0.02,
+    "registers_before": {
+      "mode1": 49,
+      "mode2": 4,
+      "prescale": 121
+    },
+    "channels_before": {
+      "0": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "1": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "2": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "3": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "4": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "5": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "6": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "7": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "8": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "9": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "10": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "11": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "12": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "13": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "14": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "15": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      }
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-11 04:12:00 +0900",
+  "end_monotonic_s": 23881.872152728,
+  "rows_written": 4004,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "commands": 4004,
+    "clipped": 0,
+    "distinct_counts": 168,
+    "readback_mismatches": 0,
+    "close": {
+      "released": [
+        0,
+        1,
+        12,
+        13
+      ],
+      "asleep": true,
+      "errors": []
+    },
+    "post_mode1": 177,
+    "post_channels": {
+      "0": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "1": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "2": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "3": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "4": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "5": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "6": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "7": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "8": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "9": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "10": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "11": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "12": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "13": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "14": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      },
+      "15": {
+        "on": 0,
+        "off": 0,
+        "full_on": false,
+        "full_off": true
+      }
+    },
+    "post_ok": true
+  }
+}
