@@ -1,0 +1,137 @@
+{
+  "run_id": "2026-12-11-1935-mover-scan",
+  "board": "jetson",
+  "csv": "2026-12-11-1935-mover-scan-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "lower_deg",
+    "upper_deg",
+    "lower_us",
+    "upper_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-11 19:35:13 +0900",
+  "start_monotonic_s": 79274.305687851,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "ef330242b483e76c37c6471a32f45efa16264571",
+  "git_dirty": true,
+  "git_dirty_files": [
+    "M hw/limits.py",
+    " M mover/target_mover.py",
+    " M tests/test_mover.py",
+    " M tests/test_vision_run.py",
+    " M tools/vision_run.py"
+  ],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-11-2026 19:35:13 RAM 2316/7607MB (lfb 4x4MB) SWAP 0/3804MB (cached 0MB) CPU [28%@729,32%@729,25%@729,27%@729,29%@806,58%@806] GR3D_FREQ 0% cpu@55.312C soc2@54.343C soc0@53.875C gpu@55.5C tj@55.5C soc1@54.968C VDD_IN 7687mW/7687mW VDD_CPU_GPU_CV 1416mW/1416mW VDD_SOC 2759mW/2759mW",
+  "settings": {
+    "dry_run": false,
+    "pattern": "scan",
+    "pattern_values": [],
+    "scan": {
+      "points": 224,
+      "step_deg": 10.0,
+      "hold_s": 0.5,
+      "min_ball_z_mm": 50.0,
+      "min_ball_r_mm": 80.0,
+      "home_deg": [
+        90.0,
+        90.0
+      ],
+      "geometry_assumed_mm": {
+        "l1": 140.0,
+        "l2": 140.0,
+        "shoulder": [
+          0.0,
+          30.0
+        ]
+      }
+    },
+    "direction_checked": true,
+    "ranges_deg": [
+      [
+        30.0,
+        175.0
+      ],
+      [
+        35.0,
+        180.0
+      ]
+    ],
+    "max_speed_deg_s": 30.0,
+    "glide_speed_deg_s": 30.0,
+    "dt_s": 0.02,
+    "channels": {
+      "lower": 12,
+      "upper": 13
+    },
+    "pulse_us_0_180": [
+      500,
+      2500
+    ],
+    "offsets_deg": {
+      "lower": 0.0,
+      "upper": 180.0
+    },
+    "calib_path": "/home/sihaun-jetson/object-tracking/mover/calib.json",
+    "calib": {
+      "lower": {
+        "q_ref": 180.0,
+        "us_ref": 2500.0,
+        "us_per_deg": 12.839555555555554,
+        "points": 2
+      },
+      "upper": {
+        "q_ref": 0.0,
+        "us_ref": 2388.89,
+        "us_per_deg": 12.345666666666666,
+        "points": 2
+      }
+    },
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": []
+    },
+    "adopted_us": {
+      "12": 2152.08,
+      "13": 2117.92
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-11 19:38:29 +0900",
+  "end_monotonic_s": 79470.867216396,
+  "rows_written": 9728,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "ticks": 9728,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_pose_deg": [
+      90.0,
+      90.0
+    ],
+    "t0_monotonic_s": 79276.323248118
+  }
+}
