@@ -9,8 +9,9 @@ This driver writes only
   - MODE1 (sleep / wake / auto-increment) and PRE_SCALE (while asleep, as the datasheet requires),
   - the four LEDn registers of the servo channels it was built with (default ch0, ch1).
 Every other register is refused before anything goes on the bus: ch15 (the laser is switched only by
-src/safety.py through a LaserOutput, not written yet), the ALL_LED registers 0xFA..0xFD (they would
-write all 16 channels, ch15 included), MODE2 and the sub-addresses. Every channel write is read back;
+src/safety.py, through PCA9685LaserSwitch below, which writes nothing but the LED15 registers), the
+ALL_LED registers 0xFA..0xFD (they would write all 16 channels, ch15 included), MODE2 and the
+sub-addresses. Every channel write is read back;
 a mismatch raises (stop at the first anomaly, AGENTS.md 5-1).
 
 One chip, two processes (laser, target mover; hw/limits.py PCA_CHANNEL_OWNER). start() joins a chip that
@@ -34,6 +35,7 @@ import time
 from pathlib import Path
 
 from hw import limits as L
+from src.actuators import LaserOutput
 
 BUS = 7                      # Jetson 40-pin header pins 3 / 5 (i2cdetect -y -r 7 shows 0x40 and 0x70)
 ADDRESS = 0x40
@@ -260,6 +262,82 @@ class PCA9685Servos:
                 result["errors"].append(f"sleep: {type(e).__name__}: {e}")
         self.started = False
         return result
+
+
+MODE2_INVRT, MODE2_OUTDRV = 0x10, 0x04
+
+
+class PCA9685LaserSwitch(LaserOutput):
+    """The laser switch on ch15 (MPS2222A base): full ON or full OFF, nothing else. A LaserOutput.
+
+    Only src/safety.LaserGate calls set() (docs/design/08 section 3); tools build one and hand it to a
+    LaserGate. It writes only the four LED15 registers, one byte at a time (no auto-increment needed),
+    never MODE1 / MODE2 / PRE_SCALE / ALL_LED: the chip must already be awake (a servo driver started
+    it). Order: OFF writes LED15_OFF_H full OFF first (full OFF wins over full ON, so the output is off
+    after that one write); ON writes LED15_ON_H full ON first, then clears LED15_OFF_H. Every write is
+    read back; a mismatch writes OFF and raises. set(True) is refused (OFF written, raises) when the
+    chip is asleep, the output is inverted (MODE2 INVRT) or open-drain (MODE2 OUTDRV clear), since
+    then full ON may not drive the base. The arm switch cuts the laser supply in hardware anyway.
+    """
+
+    def __init__(self, bus, address: int = ADDRESS) -> None:
+        self.bus, self.address, self.ch = bus, address, LASER_CH
+        self.base = led_reg(LASER_CH)
+        self.on = False
+        self.writes = 0
+        self.readback_mismatches = 0
+
+    def _write(self, reg: int, value: int) -> None:
+        if not self.base <= reg < self.base + 4:
+            raise PCA9685Error(f"laser switch refused write to register 0x{reg:02X} (only LED{LASER_CH})")
+        self.bus.write_byte_data(self.address, reg, value & 0xFF)
+        self.writes += 1
+
+    def _read(self, reg: int) -> int:
+        return self.bus.read_byte_data(self.address, reg)
+
+    def state(self) -> dict:
+        """ch15 as the chip has it (read only)."""
+        return decode_channel([self._read(self.base + i) for i in range(4)])
+
+    def _off(self) -> None:
+        self._write(self.base + 3, FULL_BIT)        # LED15_OFF_H: full OFF, wins over everything
+        self._write(self.base + 1, 0x00)            # LED15_ON_H
+        self.on = False
+
+    def _check(self, want_on: bool) -> None:
+        st = self.state()
+        if st["full_off"] == want_on or st["full_on"] != want_on:
+            self.readback_mismatches += 1
+            raise PCA9685Error(f"ch{LASER_CH} read back {st} after switching {'ON' if want_on else 'OFF'}")
+
+    def set(self, on: bool) -> None:
+        if on is not True:
+            self._off()
+            try:
+                self._check(False)
+            except PCA9685Error:
+                self._off()                         # one more try, then let the caller stop
+                raise
+            return
+        mode1, mode2 = self._read(MODE1), self._read(MODE2)
+        why = [w for w, bad in (("chip asleep (MODE1 SLEEP)", mode1 & MODE1_SLEEP),
+                                ("output inverted (MODE2 INVRT)", mode2 & MODE2_INVRT),
+                                ("open-drain output (MODE2 OUTDRV clear)", not mode2 & MODE2_OUTDRV)) if bad]
+        if why:
+            self._off()
+            raise PCA9685Error(f"laser switch refused ON: {', '.join(why)} (MODE1 0x{mode1:02X}, MODE2 0x{mode2:02X})")
+        self._write(self.base + 1, FULL_BIT)        # LED15_ON_H: full ON (still off: OFF_H full OFF wins)
+        self._write(self.base + 3, 0x00)            # LED15_OFF_H: clear full OFF -> output ON
+        self.on = True
+        try:
+            self._check(True)
+        except PCA9685Error:
+            self._off()
+            raise
+
+    def close(self) -> None:
+        self._off()
 
 
 class FakeBus:

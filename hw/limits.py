@@ -69,6 +69,10 @@ LASER_PATTERN_DURATION_S = 60.0
 # 03:26 (mover on ch12 / ch13). Which servo is on ch12 (lower) and ch13 (upper) is an assumption
 # checked on the first mover drive (sweep_first: lower period 6 s, upper 4 s).
 LASER_PAN_CH, LASER_TILT_CH, LASER_SWITCH_CH = 0, 1, 15
+# arm switch sense: Jetson 40-pin header pin 31 (BOARD numbering, GPIO11), HIGH = armed (laser YwRobot
+# 3.3 V rail through 440 ohm, ~70 kohm pull-down; docs/parts-list.md, circuit_breadboard.py W6).
+ARM_SENSE_PIN = 31
+ARM_STABLE_READS = 3                 # armed only after this many HIGH reads in a row; one LOW = disarmed
 MOVER_LOWER_CH, MOVER_UPPER_CH = 12, 13
 PCA_CHANNEL_OWNER = {LASER_PAN_CH: "laser", LASER_TILT_CH: "laser", LASER_SWITCH_CH: "laser",
                      MOVER_LOWER_CH: "mover", MOVER_UPPER_CH: "mover"}
