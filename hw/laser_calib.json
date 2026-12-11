@@ -1,0 +1,17 @@
+{
+ "created": "2026-12-12 00:47",
+ "run_id": "2026-12-12-0042-laser-align",
+ "note": "boresight_us = pulse with the laser square to the board (pan / tilt 0, by eye); direction = +1 if more pulse turns it right (pan) / up (tilt); slope = design until the stage-3 laser grid (src/sensing/calib.py)",
+ "pan": {
+  "boresight_us": 2227.05,
+  "direction": 1,
+  "check_deg": 10.0,
+  "pose": "the laser module points square to the board, left-right (not turned left or right)"
+ },
+ "tilt": {
+  "boresight_us": 1561.29,
+  "direction": -1,
+  "check_deg": 10.0,
+  "pose": "the laser module points square to the board, up-down (level with the board's normal)"
+ }
+}

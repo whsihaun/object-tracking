@@ -1,0 +1,89 @@
+{
+  "run_id": "2026-12-11-2113-laser-align",
+  "board": "jetson",
+  "csv": "2026-12-11-2113-laser-align-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "axis",
+    "pan_us",
+    "tilt_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-11 21:13:24 +0900",
+  "start_monotonic_s": 85165.476030713,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "ae409c0071070fdc5f1856a495be8038a4ac53af",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-11-2026 21:13:24 RAM 2405/7607MB (lfb 16x4MB) SWAP 0/3804MB (cached 0MB) CPU [5%@729,0%@729,0%@729,2%@729,1%@729,3%@729] GR3D_FREQ 0% cpu@50.843C soc2@49.843C soc0@50C gpu@51.125C tj@51.125C soc1@50.812C VDD_IN 4824mW/4824mW VDD_CPU_GPU_CV 557mW/557mW VDD_SOC 1433mW/1433mW",
+  "settings": {
+    "tool": "tools/laser_align.py",
+    "dry_run": false,
+    "channels": {
+      "pan": 0,
+      "tilt": 1
+    },
+    "pulse_band_us": [
+      500.0,
+      2500.0
+    ],
+    "jog_speed_deg_s": 20.0,
+    "max_ahead_deg": 5.0,
+    "check_deg": 10.0,
+    "design_us_per_deg": 11.11111111111111,
+    "held_us": {
+      "pan": null,
+      "tilt": null
+    },
+    "start_us": 1500.0,
+    "calib_path": "/home/sihaun-jetson/object-tracking/hw/laser_calib.json",
+    "laser_power_off_confirmed": true,
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": [
+        12,
+        13
+      ]
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-11 21:16:44 +0900",
+  "end_monotonic_s": 85365.708226215,
+  "rows_written": 9911,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "stopped (Ctrl-C)",
+    "saved": false,
+    "data": null,
+    "ticks": 9911,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_us": {
+      "pan": 1500.0,
+      "tilt": 1733.3333333333492
+    },
+    "t0_monotonic_s": 85167.499183833
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "run_id": "2026-12-12-0042-laser-align",
+  "board": "jetson",
+  "csv": "2026-12-12-0042-laser-align-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "axis",
+    "pan_us",
+    "tilt_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-12 00:42:50 +0900",
+  "start_monotonic_s": 97732.061066184,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "ac5bdd24393c173e7251e3dffddd05b9f78b98a3",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 00:42:51 RAM 2403/7607MB (lfb 17x4MB) SWAP 0/3804MB (cached 0MB) CPU [0%@729,2%@729,1%@729,3%@729,0%@729,0%@729] GR3D_FREQ 0% cpu@49.531C soc2@48.656C soc0@49C gpu@49.906C tj@49.906C soc1@49.625C VDD_IN 4824mW/4824mW VDD_CPU_GPU_CV 557mW/557mW VDD_SOC 1435mW/1435mW",
+  "settings": {
+    "tool": "tools/laser_align.py",
+    "dry_run": false,
+    "channels": {
+      "pan": 0,
+      "tilt": 1
+    },
+    "pulse_band_us": [
+      500.0,
+      2500.0
+    ],
+    "jog_speed_deg_s": 20.0,
+    "max_ahead_deg": 5.0,
+    "check_deg": 10.0,
+    "ident_deg": 5.0,
+    "servos": {
+      "pan": "LOWER servo (ch0, pan: turns left-right)",
+      "tilt": "UPPER servo (ch1, tilt: turns up-down)"
+    },
+    "design_us_per_deg": 11.11111111111111,
+    "held_us": {
+      "pan": 1498.1599999999999,
+      "tilt": 1732.3999999999999
+    },
+    "start_us": 1500.0,
+    "calib_path": "/home/sihaun-jetson/object-tracking/hw/laser_calib.json",
+    "laser_power_off_confirmed": true,
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": [
+        12,
+        13
+      ]
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-12 00:47:07 +0900",
+  "end_monotonic_s": 97988.827592403,
+  "rows_written": 12738,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "calib": {
+      "pan": {
+        "us_ref": 2227.05,
+        "deg_ref": 0.0,
+        "us_per_deg": 11.11111111111111
+      },
+      "tilt": {
+        "us_ref": 1561.29,
+        "deg_ref": 0.0,
+        "us_per_deg": -11.11111111111111
+      }
+    },
+    "saved": true,
+    "data": {
+      "pan": {
+        "boresight_us": 2227.05,
+        "direction": 1,
+        "check_deg": 10.0,
+        "pose": "the laser module points square to the board, left-right (not turned left or right)"
+      },
+      "tilt": {
+        "boresight_us": 1561.29,
+        "direction": -1,
+        "check_deg": 10.0,
+        "pose": "the laser module points square to the board, up-down (level with the board's normal)"
+      }
+    },
+    "ticks": 12738,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_us": {
+      "pan": 2227.0488888888635,
+      "tilt": 1561.288888888893
+    },
+    "t0_monotonic_s": 97734.082590104
+  }
+}
