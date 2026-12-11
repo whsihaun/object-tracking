@@ -72,6 +72,7 @@ class Aligner:
         self.ticks, self.cut = 0, 0
         self.t0 = time.monotonic()
         self.next_tick = None
+        self.calib = None                               # set (src/sensing/calib.py) to log pan_deg / tilt_deg
 
     def tick(self, phase, axis=""):
         now = time.monotonic()
@@ -89,9 +90,13 @@ class Aligner:
             cut |= r["clipped"]
         self.ticks += 1
         self.cut += cut
-        self.log.log({"t": round(time.monotonic() - self.t0, 4), "tick": self.ticks, "laser_on": 0,
-                      "phase": phase, "axis": axis, "pan_us": round(self.pose["pan"], 2),
-                      "tilt_us": round(self.pose["tilt"], 2), "clipped": int(cut)})
+        row = {"t": round(time.monotonic() - self.t0, 4), "tick": self.ticks, "laser_on": 0,
+               "phase": phase, "axis": axis, "pan_us": round(self.pose["pan"], 2),
+               "tilt_us": round(self.pose["tilt"], 2), "clipped": int(cut)}
+        if self.calib is not None:
+            for ax in ("pan", "tilt"):
+                row[f"{ax}_deg"] = round(CAL.laser_deg(ax, self.pose[ax], self.calib), 3)
+        self.log.log(row)
 
     def glide(self, axis, target_us, phase):
         step = L.LASER_ALIGN_SPEED_DEG_S * DT * CAL.DESIGN_US_PER_DEG

@@ -48,6 +48,18 @@ LASER_ALIGN_SPEED_DEG_S = 20.0               # jog speed in design servo degrees
 LASER_ALIGN_MAX_AHEAD_DEG = 5.0              # the jog target never runs more than this ahead of the command
 LASER_ALIGN_CHECK_DEG = 10.0                 # direction check: move this far from boresight, ask which way
 LASER_ALIGN_IDENT_DEG = 5.0                  # which-servo check: wiggle +/- this much before each axis
+# tools/laser_pattern.py: a fixed sine sweep of the laser servos around the boresight of
+# hw/laser_calib.json, laser module power and arm OFF, for the beam-off run with the camera and the
+# target mover (plan approved by the student 2026-12-12; clock read 01:02 just after the approval).
+# Agent assumptions, not measured: the pan amplitude stays inside the 24.6 deg of travel left to the
+# right of the 00:42 pan boresight; the durations are whole periods so the sweep ends on the
+# boresight. Peak speeds (2 pi A / T: pan 10.5, tilt 12.6 deg/s) must stay at or below
+# LASER_ALIGN_SPEED_DEG_S (checked by the tool).
+LASER_PATTERN_PAN_AMP_DEG = 10.0             # design servo degrees either side of the boresight
+LASER_PATTERN_TILT_AMP_DEG = 8.0
+LASER_PATTERN_PAN_PERIOD_S = 6.0
+LASER_PATTERN_TILT_PERIOD_S = 4.0
+LASER_PATTERN_DURATION_S = 60.0
 
 # --- PCA9685 #1 channel owners (Jetson, I2C bus 7, 0x40) -----------------------------------------
 # One chip, two processes (laser and target mover). Each process writes only the LEDn registers of
