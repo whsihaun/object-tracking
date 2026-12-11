@@ -1,0 +1,100 @@
+{
+  "run_id": "2026-12-12-0112-int3-cam",
+  "board": "jetson",
+  "csv": "2026-12-12-0112-int3-cam-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "seq",
+    "dropped",
+    "diameter_px",
+    "circularity",
+    "candidates"
+  ],
+  "start_wall": "2026-12-12 01:13:02 +0900",
+  "start_monotonic_s": 99543.9205918,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "3a9fce9e02b17910819ceecec06cacd054921023",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 01:13:03 RAM 2536/7607MB (lfb 18x4MB) SWAP 0/3804MB (cached 0MB) CPU [21%@729,18%@729,34%@729,16%@729,8%@729,26%@729] GR3D_FREQ 0% cpu@51.312C soc2@50.031C soc0@50.062C gpu@51.031C tj@51.312C soc1@50.781C VDD_IN 7254mW/7254mW VDD_CPU_GPU_CV 1102mW/1102mW VDD_SOC 2715mW/2715mW",
+  "settings": {
+    "tool": "tools/vision_run.py",
+    "seconds": 300.0,
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=0 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 92,
+        "settle_s": 1.4937843570078257,
+        "rg_first": 1.6582732050886597,
+        "bg_first": 0.7136974526851245,
+        "rg_at_lock": 1.1742305456292286,
+        "bg_at_lock": 1.0130526074675055,
+        "change_at_lock": 0.019537059836968695
+      }
+    },
+    "frames_dir": "/tmp/claude-1000/s/376814714959/scratchpad/int3-frames-2026-12-12-0112-int3-cam",
+    "save_every_s": 0.5,
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-12 01:18:04 +0900",
+  "end_monotonic_s": 99846.030213184,
+  "rows_written": 18015,
+  "rows_dropped": 0,
+  "summary": {
+    "rows": 18015,
+    "frames_captured": 18015,
+    "dropped": 0,
+    "read_failures": 0,
+    "detected": 18015,
+    "detect_rate": 1.0,
+    "proc_ms_mean": 6.305457868209678,
+    "proc_ms_max": 22.136255996883847,
+    "processed_fps": 60.04562998366865,
+    "frame_gap_ms_max": 26.026033,
+    "frames_saved": 601,
+    "frames_save_skipped": 0,
+    "t0_monotonic_s": 99545.93217476,
+    "exit": "normal"
+  }
+}

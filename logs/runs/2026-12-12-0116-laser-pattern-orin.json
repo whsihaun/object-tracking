@@ -1,0 +1,122 @@
+{
+  "run_id": "2026-12-12-0116-laser-pattern",
+  "board": "jetson",
+  "csv": "2026-12-12-0116-laser-pattern-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "axis",
+    "pan_us",
+    "tilt_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-12 01:16:06 +0900",
+  "start_monotonic_s": 99727.489041739,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "3a9fce9e02b17910819ceecec06cacd054921023",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 01:16:06 RAM 2589/7607MB (lfb 6x4MB) SWAP 0/3804MB (cached 0MB) CPU [30%@1728,21%@1728,25%@1728,32%@1728,50%@1728,41%@1728] GR3D_FREQ 0% cpu@55.218C soc2@53.906C soc0@53.5C gpu@55.281C tj@55.281C soc1@54.593C VDD_IN 7727mW/7727mW VDD_CPU_GPU_CV 1456mW/1456mW VDD_SOC 2759mW/2759mW",
+  "settings": {
+    "tool": "tools/laser_pattern.py",
+    "dry_run": false,
+    "channels": {
+      "pan": 0,
+      "tilt": 1
+    },
+    "pulse_band_us": [
+      500.0,
+      2500.0
+    ],
+    "glide_speed_deg_s": 20.0,
+    "pattern": {
+      "pan": {
+        "amp_deg": 10.0,
+        "period_s": 6.0
+      },
+      "tilt": {
+        "amp_deg": 8.0,
+        "period_s": 4.0
+      }
+    },
+    "duration_s": 60.0,
+    "sweep_us": {
+      "pan": [
+        2115.94,
+        2338.16
+      ],
+      "tilt": [
+        1472.4,
+        1650.18
+      ]
+    },
+    "calib_path": "/home/sihaun-jetson/object-tracking/hw/laser_calib.json",
+    "calib": {
+      "pan": {
+        "us_ref": 2227.05,
+        "deg_ref": 0.0,
+        "us_per_deg": 11.11111111111111
+      },
+      "tilt": {
+        "us_ref": 1561.29,
+        "deg_ref": 0.0,
+        "us_per_deg": -11.11111111111111
+      }
+    },
+    "boresight_us": {
+      "pan": 2227.05,
+      "tilt": 1561.29
+    },
+    "held_us": {
+      "pan": 2225.2799999999997,
+      "tilt": 1561.6
+    },
+    "laser_power_off_confirmed": true,
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": [
+        12,
+        13
+      ]
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-12 01:17:08 +0900",
+  "end_monotonic_s": 99789.537541565,
+  "rows_written": 3002,
+  "rows_dropped": 0,
+  "summary": {
+    "play_start_monotonic_s": 99729.536962605,
+    "play_end_monotonic_s": 99789.537186323,
+    "exit": "normal",
+    "ticks": 3002,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_us": {
+      "pan": 2227.0499999999993,
+      "tilt": 1561.2900000000009
+    },
+    "t0_monotonic_s": 99729.514371391
+  }
+}
