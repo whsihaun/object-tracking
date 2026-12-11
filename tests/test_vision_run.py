@@ -119,6 +119,72 @@ def test_command_line():
         assert p.returncode == 2 and "--exposure-us and --gain are required" in p.stderr, p.stderr[-300:]
 
 
+def test_frames_are_saved_every_interval_and_join_the_log_by_seq():
+    with tempfile.TemporaryDirectory() as d:
+        frames = Path(d, "frames")
+        cmd = [sys.executable, str(ROOT / "tools" / "vision_run.py"), "--run-id", "fr-01", "--seconds", "2",
+               "--fake", "--out", d, "--frames-dir", str(frames), "--save-every", "0.5"]
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        assert p.returncode == 0, p.stdout + p.stderr
+        names = sorted(x.stem for x in frames.iterdir())
+        with open(Path(d, "fr-01-orin.csv"), newline="") as f:
+            rows = {r["seq"]: float(r["frame_ts"]) for r in csv.DictReader(f)}
+        assert 4 <= len(names) <= 5, names                              # 0, 0.5, 1.0, 1.5 (2.0) s
+        ts = [rows[str(int(n))] for n in names]                         # every saved frame is a logged row
+        assert ts[0] == 0.0 and all(0.45 <= b - a <= 0.55 for a, b in zip(ts, ts[1:])), ts
+        summary = json.loads(Path(d, "fr-01-orin.json").read_text())["summary"]
+        assert summary["frames_saved"] == len(names), summary
+        head = json.loads(Path(d, "fr-01-orin.json").read_text())
+        assert head["start_monotonic_s"] < summary["t0_monotonic_s"] < head["end_monotonic_s"], (head, summary)
+        SEEN["rows"] += len(rows)
+        p = subprocess.run(cmd[:-1] + ["0"], capture_output=True, text=True, timeout=60)   # control: 0 s refused
+        assert p.returncode == 2 and "--save-every must be > 0" in p.stderr, p.stderr[-200:]
+
+
+def test_a_slow_disk_does_not_stall_the_loop_and_full_queues_are_counted():
+    real_imwrite = V.cv2.imwrite
+
+    def slow_imwrite(path, image):                                      # ~8 writes/s, 20 asked for
+        time.sleep(0.12)
+        return real_imwrite(path, image)
+
+    class SyncSaver(V.FrameSaver):                                      # control: the old in-loop write
+        def put(self, seq, image):
+            slow_imwrite(str(self.dir / f"{seq:06d}.jpg"), image)
+            self.written += 1
+
+    def go(d, run_id, saver_cls):
+        frames = Path(d, run_id)
+        frames.mkdir()
+        cam = C.Camera(C.FakeBackend(fps=float(FPS), radius_px=15.0, noise_std=3.0, path=circle_path, seed=1))
+        log = RunLogger(run_id, out_dir=d, extra_fields=V.EXTRA_FIELDS, settings={"camera": cam.settings})
+        old_cls, V.FrameSaver = V.FrameSaver, saver_cls
+        try:
+            s = V.run(cam, D.ASSUMED, log, 2.0, frames_dir=frames, save_every_s=0.05)
+        finally:
+            V.FrameSaver = old_cls
+            cam.close()
+        s.pop("last_image")
+        log.close(s)
+        SEEN["rows"] += s["rows"]
+        return s, len(list(frames.iterdir())), check_log(log.csv_path)
+
+    V.cv2.imwrite = slow_imwrite
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            s, files, (rc, out) = go(d, "slowdisk", V.FrameSaver)
+            assert rc == 0, out                                         # row times stay at 60 Hz
+            assert s["frames_save_skipped"] > 0 and s["frames_saved"] == files > 0, (s, files)
+            assert 39 <= s["frames_saved"] + s["frames_save_skipped"] <= 41, s   # one save point per 0.05 s
+            s2, files2, (rc2, out2) = go(d, "syncdisk", SyncSaver)
+            assert rc2 != 0 and "VOID" in out2, out2                    # the control does stall the loop
+            SEEN["void"] += 1
+    finally:
+        V.cv2.imwrite = real_imwrite
+    print(f"    0.12 s writes: {s['frames_saved']} saved + {s['frames_save_skipped']} skipped, check_log PASS; "
+          f"in-loop control: {out2[:5]}, {s2['rows']} rows")
+
+
 def test_zz_preconditions():
     assert SEEN["rows"] > 0 and SEEN["detected"] > 0 and SEEN["missed"] > 0 and SEEN["void"] > 0, SEEN
     print(f"    rows {SEEN['rows']}, detected {SEEN['detected']}, missed {SEEN['missed']}, VOID controls {SEEN['void']}")

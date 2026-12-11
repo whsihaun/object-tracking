@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import argparse
 import math
+import queue
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -41,16 +43,68 @@ FIRST_FRAME_TIMEOUT_S = 5.0
 STALL_TIMEOUT_S = 1.0
 
 
-def run(cam: C.Camera, cfg: D.TargetConfig, log: RunLogger, seconds: float, detector=D.detect) -> dict:
-    """Process the newest frame until `seconds` after the first frame; returns the summary."""
+def run(cam: C.Camera, cfg: D.TargetConfig, log: RunLogger, seconds: float, detector=D.detect,
+        frames_dir=None, save_every_s=None) -> dict:
+    """Process the newest frame until `seconds` after the first frame; returns the summary.
+
+    frames_dir / save_every_s: also write a processed frame as <seq>.jpg every save_every_s of
+    capture time (the log's seq column joins them), e.g. to check misses by eye afterwards."""
     first = cam.read_latest(timeout=FIRST_FRAME_TIMEOUT_S)
     if first is None:
         raise RuntimeError(f"no frame within {FIRST_FRAME_TIMEOUT_S} s")
     t0 = first.t_ns
     end = t0 + int(seconds * 1e9)
     dropped0 = cam.dropped_at_read                 # frames replaced before the run started do not count
+    next_save = t0 if frames_dir else None
+    saver = FrameSaver(frames_dir) if frames_dir else None
+    try:
+        result = _loop(cam, cfg, log, detector, first, t0, end, dropped0, saver, next_save, save_every_s)
+    finally:
+        if saver is not None:
+            saver.close()                          # after the loop: the wait does not touch the log
+    if saver is not None:                          # counted after close: every queued frame is written by now
+        result.update(frames_saved=saver.written, frames_save_skipped=saver.skipped)
+    result["t0_monotonic_s"] = t0 / 1e9            # frame_ts 0 on the monotonic clock: joins other logs (mover)
+    return result
+
+
+class FrameSaver:
+    """Writes JPEGs on a worker thread: a synchronous cv2.imwrite stalled the loop ~30 ms per save
+    and dropped the frame after the first save (2026-12-11 19:26 camtest). A full queue skips the
+    frame and counts it rather than blocking the loop."""
+
+    def __init__(self, frames_dir, depth: int = 8):
+        self.dir = Path(frames_dir)
+        self.q: queue.Queue = queue.Queue(maxsize=depth)
+        self.queued = self.skipped = self.written = 0
+        self.thread = threading.Thread(target=self._work, daemon=True)
+        self.thread.start()
+
+    def put(self, seq: int, image) -> None:
+        try:
+            self.q.put_nowait((seq, image))
+            self.queued += 1
+        except queue.Full:
+            self.skipped += 1
+
+    def _work(self) -> None:
+        while (item := self.q.get()) is not None:
+            seq, image = item
+            if cv2.imwrite(str(self.dir / f"{seq:06d}.jpg"), image):
+                self.written += 1
+
+    def close(self) -> None:
+        if self.thread.is_alive():
+            self.q.put(None)
+            self.thread.join()
+
+
+def _loop(cam, cfg, log, detector, first, t0, end, dropped0, saver, next_save, save_every_s) -> dict:
     f, tick, detected, proc, frame_ts, last_img = first, 0, 0, [], [], None
     while True:
+        if next_save is not None and f.t_ns >= next_save:
+            saver.put(f.seq, f.image)
+            next_save += int(save_every_s * 1e9)
         p0 = time.perf_counter()
         d = detector(f.image, cfg)
         ms = (time.perf_counter() - p0) * 1e3
@@ -106,7 +160,11 @@ def parse_args(argv=None):
     p.add_argument("--ignore", type=int, nargs=4, action="append", default=[], metavar=("X0", "Y0", "X1", "Y1"),
                    help="blank a region (e.g. the sync LED); repeatable")
     p.add_argument("--snapshot", action="store_true", help="save the last frame and its ball mask next to the log")
+    p.add_argument("--frames-dir", default=None, help="also save frames here as <seq>.jpg (not under logs/: size)")
+    p.add_argument("--save-every", type=float, default=0.5, help="seconds of capture time between saved frames")
     a = p.parse_args(argv)
+    if a.frames_dir is not None and not (a.save_every > 0 and math.isfinite(a.save_every)):
+        p.error("--save-every must be > 0")
     if not a.fake and (a.exposure_us is None or a.gain is None):
         p.error("--exposure-us and --gain are required with the real camera (no automatic exposure, 06 section 1)")
     if not (a.seconds > 0 and math.isfinite(a.seconds)):
@@ -132,8 +190,11 @@ def main(argv=None) -> int:
     try:
         log = RunLogger(a.run_id, out_dir=a.out, extra_fields=EXTRA_FIELDS,
                         settings={"tool": "tools/vision_run.py", "seconds": a.seconds, "camera": cam.settings,
+                                  "frames_dir": a.frames_dir, "save_every_s": a.save_every if a.frames_dir else None,
                                   "detector": cfg.as_dict()})
-        result = run(cam, cfg, log, a.seconds)
+        if a.frames_dir:
+            Path(a.frames_dir).mkdir(parents=True, exist_ok=True)
+        result = run(cam, cfg, log, a.seconds, frames_dir=a.frames_dir, save_every_s=a.save_every)
         last = result.pop("last_image")
         summary = {**result, "exit": "normal"}
         if a.snapshot and last is not None:

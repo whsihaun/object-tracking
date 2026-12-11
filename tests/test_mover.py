@@ -27,11 +27,8 @@ sys.path.insert(0, str(ROOT))
 from hw import limits as L                 # noqa: E402
 from src import pca9685 as P               # noqa: E402
 import mover.target_mover as tm            # noqa: E402
+from mover import kinematics as K          # noqa: E402
 
-# Rig geometry for the ball-position check (assumption from cad/rig_sketch_v4.py: L1 = L2 = 140 mm,
-# shoulder axis 30 mm above the board bottom edge centre). Move to mover/kinematics.py when it exists.
-L1 = L2 = 140.0
-SHOULDER = (0.0, 30.0)
 MOVER_REGS = set(range(P.led_reg(12), P.led_reg(14)))
 CHIP_REGS = {P.MODE1, P.PRE_SCALE}
 SEEN = {"commands": 0, "main_runs": 0}
@@ -71,16 +68,10 @@ def held_bus(lower_deg, upper_deg):
     return bus
 
 
-def ball_mm(q1, q2):
-    a, b = math.radians(q1), math.radians(q1 + q2)
-    return (SHOULDER[0] + L1 * math.cos(a) + L2 * math.cos(b),
-            SHOULDER[1] + L1 * math.sin(a) + L2 * math.sin(b))
-
-
 def ball_safe(q1, q2):
     (h0, h1), (z0, z1) = L.MOVER_BALL_AREA_MM
-    h, z = ball_mm(q1, q2)
-    return h0 <= h <= h1 and z0 <= z <= z1 and math.hypot(h - SHOULDER[0], z - SHOULDER[1]) >= L.MOVER_BALL_MIN_R_MM
+    h, z = K.ball_mm(q1, q2)
+    return h0 <= h <= h1 and z0 <= z <= z1 and K.shoulder_distance_mm(q1, q2) >= L.MOVER_BALL_MIN_R_MM
 
 
 class FakeTime:
@@ -177,7 +168,7 @@ def play_and_check(name, direction_checked):
     assert len(lo) == len(up) == math.lcm(n_l, n_u) * repeats + 1 == tm.drv.commands // 2, name
     assert max(lo) - min(lo) > 0 and max(up) - min(up) > 0, name
     assert tm.clipped == 0 and tm.drv.clipped == 0, (name, tm.clipped, tm.drv.clipped)
-    (lo_rng, up_rng), vmax = tm.servo_ranges(direction_checked)
+    (lo_rng, up_rng), vmax = tm.pattern_ranges(direction_checked)     # inside the joint limits and the visible box
     m = L.MOVER_PATTERN_MARGIN_DEG
     assert lo_rng[0] + m <= min(lo) and max(lo) <= lo_rng[1] - m, name
     assert up_rng[0] + m <= min(up) and max(up) <= up_rng[1] - m, name
@@ -234,6 +225,48 @@ def test_limit_box_keeps_ball_safe():
 def test_patterns_full_limits():
     for name in tm.PATTERNS:
         play_and_check(name, direction_checked=True)
+
+
+def test_patterns_stay_in_the_camera_visible_box():
+    box, _ = tm.pattern_ranges(direction_checked=True)
+    assert box == ((80.0, 140.0), (75.0, 160.0)), box            # visible q2 -15 is cut to the limit -20
+    assert tm.pattern_ranges(direction_checked=False)[0] == tm.servo_ranges(direction_checked=False)[0]
+    old_full_10s = (112.5, 40.5, 10, 115.0, 43, 2.5, 1)            # positive control: fits the joint limits ...
+    lc, la, _, uc, ua, _, _ = old_full_10s
+    (f_l, f_u), _ = tm.servo_ranges(direction_checked=True)
+    assert f_l[0] < lc - la and lc + la < f_l[1] and f_u[0] < uc - ua and uc + ua < f_u[1]
+    assert any("not 2 deg inside 80~140" in p for p in tm.check_pattern(old_full_10s, True))   # ... not the box
+    saved = L.MOVER_VISIBLE_Q1_DEG
+    try:                                                            # a changed value in hw/limits.py shows up
+        L.MOVER_VISIBLE_Q1_DEG = (85.0, 130.0)
+        assert tm.pattern_ranges(direction_checked=True)[0][0] == (85.0, 130.0)
+        L.MOVER_VISIBLE_Q1_DEG = (160.0, 170.0)                     # no overlap with the limits: refused
+        try:
+            tm.pattern_ranges(direction_checked=True)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("a visible box outside the limits was accepted")
+    finally:
+        L.MOVER_VISIBLE_Q1_DEG = saved
+
+
+def test_visible_box_is_the_largest_fully_seen_box_of_the_1935_scan():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import scan_map as S
+    path = ROOT / "logs" / "runs" / "2026-12-11-1935-mover-scan-map.csv"
+    table = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(open(path))]
+    assert len(table) == 224 and all(r["frames"] >= 10 for r in table), len(table)
+    box = S.largest_box(table, 0.9)
+    assert (box[0], box[1]) == (L.MOVER_VISIBLE_Q1_DEG, L.MOVER_VISIBLE_Q2_DEG), box
+    inside = [r for r in table if L.MOVER_VISIBLE_Q1_DEG[0] <= r["q1"] <= L.MOVER_VISIBLE_Q1_DEG[1]
+              and L.MOVER_VISIBLE_Q2_DEG[0] <= r["q2"] <= L.MOVER_VISIBLE_Q2_DEG[1]]
+    assert len(inside) == box[2] == 70 and min(r["rate"] for r in inside) >= 0.9, len(inside)
+    full = [r for r in table if L.MOVER_Q1_DEG[0] <= r["q1"] <= L.MOVER_Q1_DEG[1]
+            and L.MOVER_Q2_DEG[0] <= r["q2"] <= L.MOVER_Q2_DEG[1]]
+    unseen = [(r["q1"], r["q2"]) for r in full if r["rate"] < 0.9]
+    assert unseen, "control: the joint-limit box has points the camera did not see"
+    print(f"    visible box: {len(inside)} points all seen; joint-limit box: {len(unseen)} of {len(full)} unseen")
 
 
 def test_first_run_allows_only_sweep_first():
@@ -466,7 +499,7 @@ def test_calibrated_run_sends_the_measured_pulses():
         s_l, s_u = float(r["lower_deg"]), float(r["upper_deg"])
         assert abs(float(r["lower_us"]) - (2200.0 + k * (s_l - 180.0))) < 0.01, r
         assert abs(float(r["upper_us"]) - (2400.0 + k * (s_u - 180.0))) < 0.01, r
-    assert abs(chip_us(bus, 12) - (2200.0 + k * (153.0 - 180.0))) <= tm.drv.tick_us   # holds q1 153 = 1900 us
+    assert abs(chip_us(bus, 12) - (2200.0 + k * (138.0 - 180.0))) <= tm.drv.tick_us   # holds q1 138 = 1733 us
     # control: the same run with the design map puts out other pulses
     bus2 = P.FakeBus()
     assert run_main(["full_10s", "--dry-run", "--direction-checked"], bus2, calib=DESIGN_CALIB)[0] == 0
@@ -554,6 +587,87 @@ def test_align_needs_a_known_start_and_saves_only_a_finished_run():
     assert fired and code == 0 and header["summary"]["exit"] == "stopped (Ctrl-C)", header.get("summary")
     assert header["summary"]["saved"] is False and not Path(header["calib_path"]).exists()
     assert abs(chip_us(bus, 12) - tm.angle_to_us(float(rows[-1]["lower_deg"]))) <= tm.drv.tick_us
+
+
+def test_kinematics_known_poses():
+    cases = {(90.0, -90.0): (140.0, 170.0), (180.0, 0.0): (-280.0, 30.0), (90.0, 0.0): (0.0, 310.0),
+             (0.0, 0.0): (280.0, 30.0)}
+    for (q1, q2), want in cases.items():
+        got = K.ball_mm(q1, q2)
+        assert abs(got[0] - want[0]) < 1e-9 and abs(got[1] - want[1]) < 1e-9, (q1, q2, got)
+    assert abs(K.shoulder_distance_mm(90.0, -180.0)) < 1e-9          # folded back onto the shoulder
+
+
+def test_scan_grid_stays_off_the_floor_and_shoulder():
+    (l0, l1), (u0, u1) = tm.scan_ranges()
+    assert (l0, l1) == L.MOVER_SCAN_Q1_DEG and (u0 - 180, u1 - 180) == L.MOVER_SCAN_Q2_DEG
+    pts = tm.scan_points()
+    grid = [(a, b) for a in tm._grid(l0, l1, L.MOVER_SCAN_STEP_DEG) for b in tm._grid(u0, u1, L.MOVER_SCAN_STEP_DEG)]
+    unsafe = [p for p in grid if not tm.scan_pose_ok(*p)]
+    assert len(pts) > 100 and len(unsafe) > 0 and len(pts) + len(unsafe) == len(grid), (len(pts), len(unsafe))
+    assert grid[0][0] == l0 and grid[-1] == (l1, u1)                 # both ends of both ranges are on the grid
+    assert all(l0 <= a <= l1 and u0 <= b <= u1 and tm.scan_pose_ok(a, b) for a, b in pts)
+    for p, q in zip([tm.SCAN_HOME] + pts, pts + [tm.SCAN_HOME]):    # every move on the way is checked too
+        legs = [p] + tm.scan_route(p, q)
+        assert all(tm._leg_ok(x, y) for x, y in zip(legs, legs[1:])), (p, q)
+    # positive controls: a floor point has no route; the floor margin really thins the grid
+    try:
+        tm.scan_route(tm.SCAN_HOME, unsafe[0])
+        raise AssertionError(f"route to {unsafe[0]}")
+    except ValueError:
+        pass
+    saved = L.MOVER_SCAN_MIN_BALL_Z_MM
+    try:
+        L.MOVER_SCAN_MIN_BALL_Z_MM = 150.0
+        assert len(tm.scan_points()) < len(pts)
+    finally:
+        L.MOVER_SCAN_MIN_BALL_Z_MM = saved
+    print(f"    scan grid: {len(pts)} points, {len(unsafe)} left out, {tm.scan_ticks(pts) * tm.DT:.0f} s")
+
+
+def test_scan_dry_run_holds_every_point_and_never_leaves_the_safe_poses():
+    bus = P.FakeBus()
+    code, lines, rows, header = run_main(["scan", "--dry-run", "--direction-checked"], bus, calib=OFF27_CALIB)
+    assert code == 0 and header["summary"]["exit"] == "normal", lines[-5:]
+    pts = tm.scan_points()
+    lo = [float(r["lower_deg"]) for r in rows]
+    up = [float(r["upper_deg"]) for r in rows]
+    assert all(tm.scan_pose_ok(a, b) for a, b in zip(lo, up)), "a logged pose has the ball in the floor or the shoulder"
+    moves = [(a, b) for (a, b), r in zip(zip(lo, up), rows) if r["phase"] != "jump"]
+    for k in (0, 1):
+        assert max(abs(y[k] - x[k]) for x, y in zip(moves, moves[1:])) <= tm.SLOW_SPEED * tm.DT + 1e-6
+    held = [(round(a, 6), round(b, 6)) for (a, b), r in zip(zip(lo, up), rows) if r["phase"] == "scan_hold"]
+    assert len(held) == len(pts) * round(L.MOVER_SCAN_HOLD_S / tm.DT), (len(held), len(pts))
+    assert sorted(set(held)) == sorted((round(a, 6), round(b, 6)) for a, b in pts)
+    scan_rows = sum(r["phase"].startswith("scan") for r in rows)
+    assert scan_rows == tm.scan_ticks(pts), (scan_rows, tm.scan_ticks(pts))
+    assert (lo[-1], up[-1]) == tm.SCAN_HOME and header["settings"]["scan"]["points"] == len(pts)
+    ok = subprocess.run([sys.executable, str(ROOT / "tools/check_log.py"), header["csv_path"], "--rate", "50"],
+                        capture_output=True, text=True)
+    assert ok.returncode == 0 and ok.stdout.startswith("PASS"), ok.stdout
+    SEEN["commands"] += len(rows)
+
+
+def test_scan_refusals_and_ctrl_c():
+    for argv, calib in ((["scan", "--dry-run"], OFF27_CALIB), (["scan", "--dry-run", "--direction-checked"], None)):
+        bus = P.FakeBus()
+        code, lines, rows, header = run_main(argv, bus, calib=calib)
+        assert code == 1 and bus.writes == [] and rows == [], (argv, lines)
+    fired = []
+
+    def ctrl_c(now):
+        if not fired and now >= 1000.0 + 60.0:                # a minute into the scan
+            fired.append(now)
+            raise KeyboardInterrupt
+    bus = P.FakeBus()
+    code, lines, rows, header = run_main(["scan", "--dry-run", "--direction-checked"], bus, on_sleep=ctrl_c,
+                                         calib=OFF27_CALIB)
+    assert fired and code == 0 and header["summary"]["exit"] == "stopped (Ctrl-C)", header.get("summary")
+    lo = [float(r["lower_deg"]) for r in rows]
+    up = [float(r["upper_deg"]) for r in rows]
+    assert rows[-1]["phase"] == "return" and (lo[-1], up[-1]) == tm.SCAN_HOME
+    assert all(tm.scan_pose_ok(a, b) for a, b in zip(lo, up))
+    assert sum(r["phase"] == "scan_hold" for r in rows) < len(tm.scan_points()) * 25, "cut short"
 
 
 def test_zz_preconditions():

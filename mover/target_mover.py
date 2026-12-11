@@ -54,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # repository root, for hw / src
 from hw import limits as L                                          # noqa: E402
+from mover import kinematics as K                                   # noqa: E402
 from src import pca9685 as P                                        # noqa: E402
 from src.logger import RunLogger                                    # noqa: E402
 
@@ -80,15 +81,20 @@ ALIGN_REFS = (
     ("upper", -90.0, "stick 2 is at a RIGHT ANGLE to stick 1, pointing to the right"),
 )
 ALIGN_KEYS = {"a": 1.0, "A": 5.0, "d": -1.0, "D": -5.0}
+# scan: starts and ends here (servo angles: stick 1 vertical, stick 2 at a right angle)
+SCAN_HOME = (90.0 + LOWER_OFFSET, -90.0 + UPPER_OFFSET)
+SCAN_CHECK_STEP_DEG = 0.5                       # pose spacing when a move is checked against the floor
 
-# name: (lower center, amplitude, period s,  upper center, amplitude, period s,  repeats)
+# name: (lower center, amplitude, period s,  upper center, amplitude, period s,  repeats), servo degrees.
+# Every pattern but sweep_first fills part of pattern_ranges(): the camera-visible box cut to the joint
+# limits, q1 80..140 / q2 -105..-20 = servo 80..140 / 75..160 (2026-12-11 19:50, option A).
 PATTERNS = {
-    "sweep_first": (90.0, 8, 6,   90.0, 8, 4,   5),    # first run: both stay in 82~98
-    "sweep_a":     (92.0, 20, 6,  92.0, 20, 4,  5),
-    "sweep_a_x2":  (92.0, 20, 3,  92.0, 20, 2,  10),
-    "wide":        (112.5, 40, 12, 115.0, 42, 8, 3),
-    "wide_x2":     (112.5, 40, 6, 115.0, 42, 4,  5),
-    "full_10s":    (112.5, 40.5, 10, 115.0, 43, 2.5, 1),  # whole full range in 10 s: lower once, upper 4x
+    "sweep_first": (90.0, 8, 6,    90.0, 8, 4,     5),   # first run: both stay in 82~98
+    "sweep_a":     (110.0, 20, 6,  117.5, 20, 4,   5),
+    "sweep_a_x2":  (110.0, 20, 3,  117.5, 20, 2,   10),
+    "wide":        (110.0, 28, 12, 117.5, 40.5, 8, 3),   # the whole pattern box
+    "wide_x2":     (110.0, 28, 6,  117.5, 40.5, 4, 5),
+    "full_10s":    (110.0, 28, 10, 117.5, 40.5, 2.5, 1),  # whole pattern box in 10 s: lower once, upper 4x
 }
 
 DT = 0.02                                       # 50 Hz, same as the PCA9685 output
@@ -190,10 +196,22 @@ def servo_ranges(direction_checked):
     return (lower, upper), vmax
 
 
-def check_pattern(pattern, direction_checked):
-    """Return a list of problems; empty means the pattern fits the limits of this run."""
-    lc, la, lt, uc, ua, ut, repeats = pattern
+def pattern_ranges(direction_checked):
+    """Servo-angle box a pattern must fit: the run's joint limits cut to the camera-visible box
+    (hw/limits.py MOVER_VISIBLE_*). The clamp in set_angles stays servo_ranges()."""
     (lower, upper), vmax = servo_ranges(direction_checked)
+    v1, v2 = L.MOVER_VISIBLE_Q1_DEG, L.MOVER_VISIBLE_Q2_DEG
+    vis = ((v1[0] + LOWER_OFFSET, v1[1] + LOWER_OFFSET), (v2[0] + UPPER_OFFSET, v2[1] + UPPER_OFFSET))
+    box = tuple((max(r[0], v[0]), min(r[1], v[1])) for r, v in zip((lower, upper), vis))
+    if any(lo > hi for lo, hi in box):
+        raise ValueError(f"the visible box {vis} and the limits {(lower, upper)} do not overlap")
+    return box, vmax
+
+
+def check_pattern(pattern, direction_checked):
+    """Return a list of problems; empty means the pattern fits the pattern box of this run."""
+    lc, la, lt, uc, ua, ut, repeats = pattern
+    (lower, upper), vmax = pattern_ranges(direction_checked)
     margin = L.MOVER_PATTERN_MARGIN_DEG
     problems = []
     for label, c, a, t, rng in (("lower", lc, la, lt, lower), ("upper", uc, ua, ut, upper)):
@@ -249,24 +267,24 @@ def set_angles(lower, upper, ranges=None, phase="play"):
                  "clipped": int(cut_l or cut_u or r_l["clipped"] or r_u["clipped"])})
 
 
-def hold(lower, upper, seconds, phase="hold"):
+def hold(lower, upper, seconds, phase="hold", ranges=None):
     """Keep sending the same pose for `seconds` (the log stays a 50 Hz log)."""
-    full, _ = servo_ranges(direction_checked=True)
+    full = ranges or servo_ranges(direction_checked=True)[0]
     for _ in range(round(seconds / DT)):
         set_angles(lower, upper, full, phase)
 
 
-def glide_to(lower, upper, phase="glide"):
+def glide_to(lower, upper, phase="glide", ranges=None):
     """Move slowly from the current angles, so the servos don't jump."""
     cur_l, cur_u = pose
     if cur_l is None or cur_u is None:      # no pulse yet (just powered on): this first command jumps
         set_angles(lower, upper, phase="jump")
         hold(lower, upper, JUMP_SETTLE_S, phase="jump")
         return
-    # Glide inside the full limits widened to where the arm is now: the servos may still hold a pose
-    # from an earlier run (or from --align) outside this run's range, and cutting to the range would
-    # jump at full speed. The path runs from the held pose to the target, so it stays in that box.
-    (f_l, f_u), _ = servo_ranges(direction_checked=True)
+    # Glide inside the full limits (or `ranges`) widened to where the arm is now: the servos may still
+    # hold a pose from an earlier run (or from --align) outside this run's range, and cutting to the
+    # range would jump at full speed. The path runs from the held pose to the target, so it stays in that box.
+    f_l, f_u = ranges or servo_ranges(direction_checked=True)[0]
     box = ((min(f_l[0], cur_l), max(f_l[1], cur_l)), (min(f_u[0], cur_u), max(f_u[1], cur_u)))
     steps = max(1, math.ceil(max(abs(lower - cur_l), abs(upper - cur_u)) / (SLOW_SPEED * DT)))
     for i in range(1, steps + 1):
@@ -281,6 +299,77 @@ def play(pattern):
     for k in range(total + 1):
         set_angles(lc + la * math.cos(2 * math.pi * (k % n_l) / n_l),
                    uc + ua * math.cos(2 * math.pi * (k % n_u) / n_u))
+
+
+def scan_ranges():
+    """Servo-angle box of the scan (hw/limits.py MOVER_SCAN_*)."""
+    q1, q2 = L.MOVER_SCAN_Q1_DEG, L.MOVER_SCAN_Q2_DEG
+    return ((q1[0] + LOWER_OFFSET, q1[1] + LOWER_OFFSET), (q2[0] + UPPER_OFFSET, q2[1] + UPPER_OFFSET))
+
+
+def scan_pose_ok(lower, upper):
+    """Ball above the floor margin and clear of the shoulder (mover/kinematics.py)."""
+    q1, q2 = lower - LOWER_OFFSET, upper - UPPER_OFFSET
+    return (K.ball_mm(q1, q2)[1] >= L.MOVER_SCAN_MIN_BALL_Z_MM
+            and K.shoulder_distance_mm(q1, q2) >= L.MOVER_BALL_MIN_R_MM)
+
+
+def _grid(lo, hi, step):
+    values = [lo + i * step for i in range(int((hi - lo) // step) + 1)]
+    return values + [hi] if hi - values[-1] > 1e-9 else values
+
+
+def scan_points():
+    """Grid points (servo angles) in snake order: lower steps, upper sweeps back and forth.
+    Points whose ball would come too low or too close to the shoulder are left out."""
+    (l0, l1), (u0, u1) = scan_ranges()
+    ups = _grid(u0, u1, L.MOVER_SCAN_STEP_DEG)
+    return [(a, b) for i, a in enumerate(_grid(l0, l1, L.MOVER_SCAN_STEP_DEG))
+            for b in (ups if i % 2 == 0 else ups[::-1]) if scan_pose_ok(a, b)]
+
+
+def _leg_ok(a, b):
+    n = max(1, math.ceil(max(abs(b[0] - a[0]), abs(b[1] - a[1])) / SCAN_CHECK_STEP_DEG))
+    return all(scan_pose_ok(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1))
+
+
+def scan_route(a, b):
+    """Waypoints from a to b (b last) on which every pose passes scan_pose_ok: straight, one joint
+    first, the other first, or through SCAN_HOME. ValueError if none does."""
+    for via in ([], [(a[0], b[1])], [(b[0], a[1])], [SCAN_HOME]):
+        legs = [tuple(a)] + via + [tuple(b)]
+        if all(_leg_ok(p, q) for p, q in zip(legs, legs[1:])):
+            return via + [tuple(b)]
+    raise ValueError(f"no route from {a} to {b} keeps the ball off the floor and the shoulder")
+
+
+def scan_ticks(points, start=SCAN_HOME):
+    """Commands the scan sends from `start` through every point and back (for the duration)."""
+    n, cur = 0, start
+    for p in list(points) + [SCAN_HOME]:
+        for wp in scan_route(cur, p):
+            n += max(1, math.ceil(max(abs(wp[0] - cur[0]), abs(wp[1] - cur[1])) / (SLOW_SPEED * DT)))
+            cur = wp
+        n += round(L.MOVER_SCAN_HOLD_S / DT) if p != SCAN_HOME else 0
+    return n
+
+
+def go_safely(target, ranges, phase):
+    """Glide to target along scan_route() from the current pose."""
+    for wp in scan_route(tuple(pose), target):
+        glide_to(*wp, phase=phase, ranges=ranges)
+
+
+def play_scan(points, ranges):
+    """Visit every grid point, hold MOVER_SCAN_HOLD_S there (phase scan_hold), then back to SCAN_HOME."""
+    column = None
+    for a, b in points:
+        if a != column:
+            column = a
+            print(f"  scan: lower {a:g} deg")
+        go_safely((a, b), ranges, "scan_move")
+        hold(a, b, L.MOVER_SCAN_HOLD_S, phase="scan_hold", ranges=ranges)
+    go_safely(SCAN_HOME, ranges, "scan_move")
 
 
 class TerminalKeys:
@@ -446,7 +535,8 @@ def _interrupt(signum, frame):
 def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
     global drv, log, run_ranges, calib
     p = argparse.ArgumentParser(description="Swing the two target mover servos (Jetson PCA9685 #1 ch12 / ch13).")
-    p.add_argument("pattern", nargs="?", default="sweep_first", choices=PATTERNS)
+    p.add_argument("pattern", nargs="?", default="sweep_first", choices=list(PATTERNS) + ["scan"],
+                   help="a sweep pattern, or scan (grid over MOVER_SCAN_*, for the camera)")
     p.add_argument("--direction-checked", action="store_true",
                    help="use the full limits; only after sweep_first showed both servos turn the expected way")
     p.add_argument("--release", action="store_true",
@@ -474,7 +564,8 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
     if set(owners.values()) != {"mover"}:
         refuse([f"Refusing to run: hw/limits.py PCA_CHANNEL_OWNER gives {owners}, not the mover."])
     calib = None
-    pattern = PATTERNS[args.pattern]
+    is_scan = args.pattern == "scan"
+    pattern = None if is_scan else PATTERNS[args.pattern]
     if args.align:
         if args.start_deg is not None:
             try:
@@ -489,11 +580,18 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
             calib = load_calib(args.calib)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
             refuse([f"Refusing to run: {args.calib} is not usable: {e}"])
-        problems = check_pattern(pattern, args.direction_checked)
+        if is_scan:
+            problems = [] if args.direction_checked else ["scan goes past the full limits: add --direction-checked"]
+            try:
+                scan_ticks(scan_points())
+            except ValueError as e:
+                problems.append(str(e))
+        else:
+            problems = check_pattern(pattern, args.direction_checked)
         if args.direction_checked and calib is None:
             problems.append(f"the full limits need {args.calib} (the horns are not where the design assumed): "
                             "run --align first")
-        problems += pulse_problems(servo_ranges(args.direction_checked)[0])
+        problems += pulse_problems(scan_ranges() if is_scan else servo_ranges(args.direction_checked)[0])
         if problems:
             mode = "full" if args.direction_checked else "first-run (add --direction-checked after the direction check)"
             refuse([f"Refusing {args.pattern!r} with the {mode} limits:"] + problems)
@@ -522,14 +620,26 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
         with TerminalKeys() as k:
             return main_align(args, st, bus, k)
 
-    run_ranges, vmax = servo_ranges(args.direction_checked)
-    lc, la, lt, uc, ua, ut, repeats = pattern
-    start_pose = (lc + la, uc + ua)
-    total = math.lcm(round(lt / DT), round(ut / DT)) * repeats * DT
+    if is_scan:
+        run_ranges, vmax = scan_ranges(), SLOW_SPEED
+        points = scan_points()
+        start_pose = SCAN_HOME
+        total = scan_ticks(points) * DT
+    else:
+        run_ranges, vmax = servo_ranges(args.direction_checked)
+        lc, la, lt, uc, ua, ut, repeats = pattern
+        start_pose = (lc + la, uc + ua)
+        total = math.lcm(round(lt / DT), round(ut / DT)) * repeats * DT
     run_id = args.run_id or time.strftime("%Y-%m-%d-%H%M") + f"-mover-{args.pattern}" + ("-dry" if args.dry_run else "")
     out_dir = args.out_dir or (tempfile.mkdtemp(prefix="mover-dryrun-") if args.dry_run else None)
-    settings = {"dry_run": args.dry_run, "pattern": args.pattern, "pattern_values": list(pattern),
+    scan_settings = None if not is_scan else {
+        "points": len(points), "step_deg": L.MOVER_SCAN_STEP_DEG, "hold_s": L.MOVER_SCAN_HOLD_S,
+        "min_ball_z_mm": L.MOVER_SCAN_MIN_BALL_Z_MM, "min_ball_r_mm": L.MOVER_BALL_MIN_R_MM, "home_deg": list(SCAN_HOME),
+        "geometry_assumed_mm": {"l1": K.L1_MM, "l2": K.L2_MM, "shoulder": list(K.SHOULDER_MM)}}
+    settings = {"dry_run": args.dry_run, "pattern": args.pattern, "pattern_values": list(pattern or ()),
+                "scan": scan_settings,
                 "direction_checked": args.direction_checked, "ranges_deg": [list(r) for r in run_ranges],
+                "pattern_box_deg": None if is_scan else [list(r) for r in pattern_ranges(args.direction_checked)[0]],
                 "max_speed_deg_s": vmax, "glide_speed_deg_s": SLOW_SPEED, "dt_s": DT,
                 "channels": {"lower": LOWER, "upper": UPPER}, "pulse_us_0_180": [MIN_PULSE, MAX_PULSE],
                 "offsets_deg": {"lower": LOWER_OFFSET, "upper": UPPER_OFFSET},
@@ -541,8 +651,11 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
     if len(st["adopted"]) == 2:                    # a previous run left both servos holding: glide from there
         pose[0], pose[1] = us_to_angle(st["adopted"][LOWER], "lower"), us_to_angle(st["adopted"][UPPER], "upper")
 
-    print(f"Limits: lower {run_ranges[0]}, upper {run_ranges[1]} "
-          f"({'full' if args.direction_checked else 'first run'}, from hw/limits.py)")
+    kind = "scan box" if is_scan else ("full" if args.direction_checked else "first run")
+    print(f"Limits: lower {run_ranges[0]}, upper {run_ranges[1]} ({kind}, from hw/limits.py)")
+    if not is_scan:
+        p_l, p_u = pattern_ranges(args.direction_checked)[0]
+        print(f"Pattern box (camera-visible, cut to the limits): lower {p_l}, upper {p_u}")
     print(f"Pulse map: {args.calib}" if calib else f"Pulse map: design (no {args.calib})")
     held = f", picked up the held pose ({pose[0]:.1f}, {pose[1]:.1f})" if pose[0] is not None else ""
     others = f", other channels pulsing: {st['others_pulsing']}" if st["others_pulsing"] else ""
@@ -555,14 +668,21 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
             glide_to(*start_pose)
             hold(*start_pose, HOLD_BEFORE_PLAY_S)
             print(f"Playing for {total:.0f} s (Ctrl-C to stop)")
-            play(pattern)
+            if is_scan:
+                print(f"scan: {len(points)} grid points, hold {L.MOVER_SCAN_HOLD_S:g} s each")
+                play_scan(points, run_ranges)
+            else:
+                play(pattern)
             summary["exit"] = "normal"
             print("Done, holding the start pose")
         except KeyboardInterrupt as e:
             summary["exit"] = f"stopped ({str(e) or 'Ctrl-C'})"
             print("Stopped, going back to the start pose (Ctrl-C again = hold where it is)")
             try:
-                glide_to(*start_pose, phase="return")
+                if is_scan:
+                    go_safely(start_pose, run_ranges, "return")
+                else:
+                    glide_to(*start_pose, phase="return")
                 print("Holding the start pose")
             except KeyboardInterrupt:
                 summary["exit"] += ", stopped again on the way back"

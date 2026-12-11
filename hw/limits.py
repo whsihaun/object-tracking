@@ -79,6 +79,24 @@ MOVER_PATTERN_MARGIN_DEG = 2.0            # a sweep's extremes stay this far ins
 # and these two (approved by the student 2026-12-11 18:29 after the 18:18 run hit the floor).
 MOVER_ALIGN_SPEED_DEG_S = 20.0            # jog speed in servo degrees
 MOVER_ALIGN_MAX_AHEAD_DEG = 5.0           # the jog target never runs more than this ahead of the command
+# scan (target_mover.py): a grid over a box wider than MOVER_Q*_DEG, recorded by the camera to find
+# where the ball stays visible (the student's request 2026-12-11 19:1x; box = the proposal the student
+# started with, servo-reachable after mover/calib.json minus 5 deg). Needs mover/calib.json. Grid
+# points whose ball (mover/kinematics.py, ASSUMED geometry) comes below MOVER_SCAN_MIN_BALL_Z_MM or
+# closer than MOVER_BALL_MIN_R_MM to the shoulder are left out, and so is every tick on the way.
+MOVER_SCAN_Q1_DEG = (30.0, 175.0)
+MOVER_SCAN_Q2_DEG = (-145.0, 0.0)
+MOVER_SCAN_STEP_DEG = 10.0
+MOVER_SCAN_HOLD_S = 0.5                   # still frames at each grid point
+MOVER_SCAN_MIN_BALL_Z_MM = 50.0           # ball centre above the board's bottom edge (radius 20 + 30 margin)
+# Camera-visible box: the largest joint box whose every 10 deg scan point had the ball detected in
+# >= 90 % of its settled frames (scan 2026-12-11 19:35 with camera 19:31; 70 of 224 points; map
+# logs/runs/2026-12-11-1935-mover-scan-map.csv by tools/scan_map.py). Outside it the ball leaves the
+# camera view (frame edges, checked on 12 saved frames). n = 1 exploratory run, and its camera log is
+# VOID by check_log (4 gaps of 25-29 ms in 600 s, 0 frames dropped). Patterns must fit this box cut to
+# MOVER_Q*_DEG; commands are still clamped to MOVER_Q*_DEG only. Chosen by the student 2026-12-11 19:50.
+MOVER_VISIBLE_Q1_DEG = (80.0, 140.0)
+MOVER_VISIBLE_Q2_DEG = (-105.0, -15.0)
 # Ball position bounds used by the checks above (h, z in mm, origin = board bottom edge centre,
 # h positive to the camera's right): work area 50 x 35 cm minus a 20 mm edge (rig_sketch_v4 al_*).
 MOVER_BALL_AREA_MM = ((-230.0, 230.0), (70.0, 380.0))
