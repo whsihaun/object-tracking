@@ -111,9 +111,11 @@ def test_threshold_values_still_on():
 
 
 def test_unmeasured_limits_keep_laser_off():
-    assert L.LASER_PAN_DEG is None and L.LASER_TILT_DEG is None and L.LASER_WORK_AREA_MM is None, \
-        "hw/limits.py has laser limits now: replace this test with checks of their source"
-    d = decide(OK, S.SafetyConfig.from_limits())
+    restore = patched_limits(LASER_PAN_DEG=None, LASER_TILT_DEG=None, LASER_WORK_AREA_MM=None)
+    try:
+        d = decide(OK, S.SafetyConfig.from_limits())
+    finally:
+        restore()
     assert not d.on and d.reasons == (S.LIMITS_UNSET,), d
     for missing in TEST_LIMITS:                           # any one of the three missing is enough
         restore = patched_limits(**{**TEST_LIMITS, missing: None})
@@ -123,6 +125,31 @@ def test_unmeasured_limits_keep_laser_off():
             restore()
         assert not d.on and S.LIMITS_UNSET in d.reasons, (missing, d)
 
+
+
+BOARD_MM = ((-250.0, 250.0), (0.0, 300.0))      # 500 wide x 300 tall, board frame (student, 2026-12-12)
+
+
+def test_rig_limits_keep_the_beam_on_the_board():
+    """The hw/limits.py laser limits against their source (the tape-measured rig in src/sensing/calib.py):
+    every corner of the angle box lands on the board, the work area lies inside the board, and the
+    boresight aim point (pan = tilt = 0) is inside the work area. Positive control: a tilt max of
+    +15 deg must put a corner above the board's top edge."""
+    from src.sensing import calib as CAL
+    cfg = S.SafetyConfig.from_limits()
+    assert None not in (cfg.pan_deg, cfg.tilt_deg, cfg.work_area_mm, CAL.LASER_PIVOT_XY_MM), cfg
+
+    def corners(pan, tilt):
+        return [CAL.laser_aim_mm(p, t) for p in pan for t in tilt]
+
+    def on_board(xy):
+        return BOARD_MM[0][0] < xy[0] < BOARD_MM[0][1] and BOARD_MM[1][0] < xy[1] < BOARD_MM[1][1]
+    pts = corners(cfg.pan_deg, cfg.tilt_deg)
+    assert all(on_board(xy) for xy in pts), pts
+    assert all(on_board(xy) for xy in cfg.work_area_mm), cfg.work_area_mm
+    assert S._inside_polygon(CAL.laser_aim_mm(0.0, 0.0), cfg.work_area_mm)
+    assert not all(on_board(xy) for xy in corners(cfg.pan_deg, (cfg.tilt_deg[0], 15.0))), "positive control"
+    print("    angle-box corners on the board: " + ", ".join(f"({x:+.0f}, {y:.0f})" for x, y in pts))
 
 def test_config_reads_hw_limits():
     # positive control: a changed value in hw/limits.py must show up in the gate
