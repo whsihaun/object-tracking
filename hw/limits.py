@@ -74,6 +74,11 @@ MOVER_MAX_SPEED_DEG_S = 120.0             # until system identification (09 stag
 MOVER_FIRST_RUN_MAX_SPEED_DEG_S = 30.0
 MOVER_PULSE_US = (500.0, 2500.0)          # MG90S 0..180 deg assumed (03); second guard after the angle clamp
 MOVER_PATTERN_MARGIN_DEG = 2.0            # a sweep's extremes stay this far inside the joint limits
+# --align (target_mover.py): the student jogs one servo at a time to reference poses to measure the
+# horn offset. The offset is unknown then, so the joint limits above cannot apply; only MOVER_PULSE_US
+# and these two (approved by the student 2026-12-11 18:29 after the 18:18 run hit the floor).
+MOVER_ALIGN_SPEED_DEG_S = 20.0            # jog speed in servo degrees
+MOVER_ALIGN_MAX_AHEAD_DEG = 5.0           # the jog target never runs more than this ahead of the command
 # Ball position bounds used by the checks above (h, z in mm, origin = board bottom edge centre,
 # h positive to the camera's right): work area 50 x 35 cm minus a 20 mm edge (rig_sketch_v4 al_*).
 MOVER_BALL_AREA_MM = ((-230.0, 230.0), (70.0, 380.0))

@@ -35,6 +35,40 @@ SHOULDER = (0.0, 30.0)
 MOVER_REGS = set(range(P.led_reg(12), P.led_reg(14)))
 CHIP_REGS = {P.MODE1, P.PRE_SCALE}
 SEEN = {"commands": 0, "main_runs": 0}
+# calib.json contents: the design map itself, and one like the 18:18 run suggested (lower horn ~27 deg off)
+DESIGN_CALIB = {"lower": {"points": [{"q_deg": 90.0, "us": 1500.0}, {"q_deg": 180.0, "us": 2500.0}]},
+                "upper": {"points": [{"q_deg": -90.0, "us": 1500.0}, {"q_deg": 0.0, "us": 2500.0}]}}
+OFF27_CALIB = {"lower": {"points": [{"q_deg": 180.0, "us": 2200.0}, {"q_deg": 90.0, "us": 1200.0}]},
+               "upper": {"points": [{"q_deg": 0.0, "us": 2400.0}]}}
+
+
+class Keys:
+    """Scripted key presses for --align: steps of (ticks to wait, keys). When the script ends: 'q'."""
+
+    def __init__(self, steps):
+        self.steps, self.wait = list(steps), 0
+
+    def __call__(self):
+        if not self.steps:
+            return "q"
+        n, chars = self.steps[0]
+        if self.wait < n:
+            self.wait += 1
+            return ""
+        self.steps.pop(0)
+        self.wait = 0
+        return chars
+
+
+def held_bus(lower_deg, upper_deg):
+    """A fake chip on which an earlier run left ch12 / ch13 holding these design servo angles."""
+    bus = P.FakeBus()
+    d = P.PCA9685Servos(bus, P.ADDRESS, (12, 13), L.MOVER_PULSE_US)
+    d.start()
+    d.set_pulse_us(12, tm.MIN_PULSE + lower_deg * tm.DESIGN_US_PER_DEG)
+    d.set_pulse_us(13, tm.MIN_PULSE + upper_deg * tm.DESIGN_US_PER_DEG)
+    bus.writes.clear()
+    return bus
 
 
 def ball_mm(q1, q2):
@@ -81,6 +115,7 @@ def setup(direction_checked, bus=None):
     """Driver on a fake chip, fresh run state, virtual clock; returns (bus, rows)."""
     bus = bus or P.FakeBus()
     tm.time = FakeTime()
+    tm.calib = None
     tm.drv = P.PCA9685Servos(bus, P.ADDRESS, (tm.LOWER, tm.UPPER), L.MOVER_PULSE_US)
     tm.drv.start(adopt=True)
     tm.run_ranges = tm.servo_ranges(direction_checked)[0]
@@ -99,17 +134,25 @@ def chip_us(bus, ch):
     return None if st["full_off"] else st["off"] * tm.drv.tick_us
 
 
-def run_main(argv, bus, on_sleep=None, model_text="NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super"):
-    """main() on the fake chip and clock; returns (code, printed lines, csv rows, header)."""
+def run_main(argv, bus, on_sleep=None, model_text="NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super",
+             calib=None, keys=None):
+    """main() on the fake chip and clock; returns (code, printed lines, csv rows, header).
+
+    calib: contents for a calib.json in the run folder (None = no file). The repository's own
+    mover/calib.json is never read. header["calib_path"] is that file's path in every case."""
     out_dir = tempfile.mkdtemp(prefix="test-mover-")
     model = Path(out_dir, "model")
     model.write_text(model_text + "\0")
+    calib_path = Path(out_dir, "calib.json")
+    if calib is not None:
+        calib_path.write_text(json.dumps(calib))
     tm.time = FakeTime(on_sleep)
     out = io.StringIO()
     code = None
     with contextlib.redirect_stdout(out):
         try:
-            code = tm.main(argv + ["--out-dir", out_dir, "--run-id", "t-mover"], bus=bus, model_path=model)
+            code = tm.main(argv + ["--out-dir", out_dir, "--run-id", "t-mover", "--calib", str(calib_path)],
+                           bus=bus, model_path=model, keys=keys)
         except SystemExit as e:
             code = e.code
     csvs = list(Path(out_dir).glob("*-orin.csv"))
@@ -117,6 +160,7 @@ def run_main(argv, bus, on_sleep=None, model_text="NVIDIA Jetson Orin Nano Engin
     header = json.loads(Path(out_dir, "t-mover-orin.json").read_text()) if csvs else {}
     if csvs:
         header["csv_path"] = str(csvs[0])
+    header["calib_path"] = str(calib_path)
     SEEN["main_runs"] += 1
     return code, out.getvalue().splitlines(), rows, header
 
@@ -268,8 +312,8 @@ def test_main_dry_run_plays_logs_50hz_and_holds():
 def test_next_run_picks_up_the_held_pose_without_a_jump():
     bus = P.FakeBus()
     assert run_main(["sweep_first", "--dry-run"], bus)[0] == 0
-    code, lines, rows, header = run_main(["sweep_a", "--dry-run", "--direction-checked"], bus)
-    assert code == 0 and header["settings"]["chip"]["mode"] == "joined", header["settings"]["chip"]
+    code, lines, rows, header = run_main(["sweep_a", "--dry-run", "--direction-checked"], bus, calib=DESIGN_CALIB)
+    assert code == 0 and header["settings"]["chip"]["mode"] == "joined", lines[-4:]
     assert set(header["settings"]["adopted_us"]) == {"12", "13"} and rows[0]["phase"] == "glide", rows[0]
     lo = [float(r["lower_deg"]) for r in rows]
     assert abs(lo[0] - 98.0) <= tm.SLOW_SPEED * tm.DT + 0.5, lo[:3]           # first step from ~98, not a jump
@@ -362,6 +406,154 @@ def test_refusals_before_any_write():
         jetson.write_text("NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super\0")
         pi.write_text("Raspberry Pi 3 Model B Rev 1.2\0")
         assert P.on_jetson(jetson) and not P.on_jetson(pi) and not P.on_jetson(Path(d, "missing"))
+
+
+def test_calib_map_and_its_refusals():
+    tm.calib = tm.make_calib(DESIGN_CALIB)                 # the design map written as a calibration
+    try:
+        for s in (70.0, 90.0, 133.3, 160.0):
+            for joint in ("lower", "upper"):
+                assert abs(tm.angle_to_us(s, joint) - tm.angle_to_us(s)) < 1e-9, (s, joint)
+        tm.calib = tm.make_calib(OFF27_CALIB)
+        assert abs(tm.angle_to_us(90.0, "lower") - 1200.0) < 1e-9          # q1 90 = the measured pulse
+        assert abs(tm.angle_to_us(180.0, "lower") - 2200.0) < 1e-9
+        assert abs(tm.angle_to_us(180.0, "upper") - 2400.0) < 1e-9         # q2 0 (servo 180), one point
+        assert abs(tm.calib["upper"]["us_per_deg"] - tm.DESIGN_US_PER_DEG) < 1e-12   # 1 point: design slope
+        for s in (72.0, 112.5, 153.0):
+            for joint in ("lower", "upper"):
+                assert abs(tm.us_to_angle(tm.angle_to_us(s, joint), joint) - s) < 1e-9
+        assert abs(tm.angle_to_us(90.0, "lower") - tm.angle_to_us(90.0)) > 250   # control: differs from design
+        assert tm.pulse_problems(tm.servo_ranges(True)[0]) == []
+        tm.calib = tm.make_calib({"lower": {"points": [{"q_deg": 90.0, "us": 700.0}]},
+                                  "upper": OFF27_CALIB["upper"]})
+        assert tm.pulse_problems(tm.servo_ranges(True)[0]), "q1 70 would need 478 us"
+    finally:
+        tm.calib = None
+    bad = [{"lower": DESIGN_CALIB["lower"]},                                                     # no upper
+           {"lower": {"points": [{"q_deg": 90.0, "us": 1500.0}, {"q_deg": 100.0, "us": 1611.0}]},
+            "upper": DESIGN_CALIB["upper"]},                                                     # 10 deg apart
+           {"lower": {"points": [{"q_deg": 90.0, "us": 1500.0}, {"q_deg": 180.0, "us": 1600.0}]},
+            "upper": DESIGN_CALIB["upper"]},                                                     # 1.1 us/deg
+           {"lower": {"points": [{"q_deg": 90.0, "us": 2600.0}]}, "upper": DESIGN_CALIB["upper"]}]   # off the pulses
+    for data in bad:
+        try:
+            tm.make_calib(data)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {data}")
+
+
+def test_full_limits_need_a_usable_calib_before_any_write():
+    cases = [(None, "--align first"),
+             ({"lower": {"points": [{"q_deg": 90.0, "us": 1500.0}, {"q_deg": 180.0, "us": 1600.0}]},
+               "upper": DESIGN_CALIB["upper"]}, "not usable"),
+             ({"lower": {"points": [{"q_deg": 90.0, "us": 700.0}]}, "upper": OFF27_CALIB["upper"]}, "re-seat")]
+    for calib, words in cases:
+        bus = P.FakeBus()
+        code, lines, rows, header = run_main(["full_10s", "--dry-run", "--direction-checked"], bus, calib=calib)
+        assert code == 1 and bus.writes == [] and rows == [] and words in " ".join(lines), (words, lines)
+    # control: a usable calibration runs, and the first run still works without one
+    assert run_main(["full_10s", "--dry-run", "--direction-checked"], P.FakeBus(), calib=OFF27_CALIB)[0] == 0
+    assert run_main(["sweep_first", "--dry-run"], P.FakeBus())[0] == 0
+
+
+def test_calibrated_run_sends_the_measured_pulses():
+    bus = P.FakeBus()
+    code, lines, rows, header = run_main(["full_10s", "--dry-run", "--direction-checked"], bus, calib=OFF27_CALIB)
+    assert code == 0 and header["settings"]["calib"]["lower"]["us_ref"] == 2200.0, lines[-4:]
+    k = tm.DESIGN_US_PER_DEG
+    for r in rows:
+        s_l, s_u = float(r["lower_deg"]), float(r["upper_deg"])
+        assert abs(float(r["lower_us"]) - (2200.0 + k * (s_l - 180.0))) < 0.01, r
+        assert abs(float(r["upper_us"]) - (2400.0 + k * (s_u - 180.0))) < 0.01, r
+    assert abs(chip_us(bus, 12) - (2200.0 + k * (153.0 - 180.0))) <= tm.drv.tick_us   # holds q1 153 = 1900 us
+    # control: the same run with the design map puts out other pulses
+    bus2 = P.FakeBus()
+    assert run_main(["full_10s", "--dry-run", "--direction-checked"], bus2, calib=DESIGN_CALIB)[0] == 0
+    assert abs(chip_us(bus2, 12) - chip_us(bus, 12)) > 250
+    SEEN["commands"] += 2 * len(rows)
+
+
+def test_align_on_the_pose_the_1818_run_left():
+    bus = held_bus(153.0, 158.0)
+    script = ([(0, "D"), (20, "D"), (20, "aaa"), (15, "\n")]          # ref 1 lower lying left: 153 -> 143 -> 146
+              + [(0, "D")] + [(13, "D")] * 15 + [(13, "ddd"), (10, "\n")]   # ref 2 lower vertical: -> 63
+              + [(0, "dd"), (10, "\n")]                                 # ref 3 upper in line: 158 -> 156
+              + [(0, "s")])                                             # ref 4 skipped
+    code, lines, rows, header = run_main(["--align", "--dry-run"], bus, keys=Keys(script))
+    s = header["summary"]
+    assert code == 0 and s["exit"] == "normal" and s["saved"] is True, (s.get("exit"), lines[-6:])
+    data = json.loads(Path(header["calib_path"]).read_text())
+    lo, up = data["lower"]["points"], data["upper"]["points"]
+    assert [p["q_deg"] for p in lo] == [180.0, 90.0] and [p["q_deg"] for p in up] == [0.0], data
+    for p, want in zip(lo + up, (146.0, 63.0, 156.0)):
+        # design_deg is stored to 0.01 deg = 0.06 us
+        assert abs(p["design_deg"] - want) < 0.3 and abs(p["us"] - tm.angle_to_us(p["design_deg"])) < 0.06, p
+    c = tm.make_calib(data)
+    assert abs(c["lower"]["us_per_deg"] - 83 * tm.DESIGN_US_PER_DEG / 90) < 0.1, c
+    # no jump, at most 0.4 deg per 20 ms, one servo at a time, inside the pulse limits
+    lo_d, up_d = [float(r["lower_deg"]) for r in rows], [float(r["upper_deg"]) for r in rows]
+    step = L.MOVER_ALIGN_SPEED_DEG_S * tm.DT                   # first row = held pose + one jog step at most
+    assert abs(lo_d[0] - 153.0) < step + 0.3 and abs(up_d[0] - 158.0) < 0.3 and {r["phase"] for r in rows} == {"align"}
+    for seq in (lo_d, up_d):
+        assert max(abs(b - a) for a, b in zip(seq, seq[1:])) <= L.MOVER_ALIGN_SPEED_DEG_S * tm.DT + 1e-9
+    split = max(i for i, v in enumerate(up_d) if abs(v - up_d[0]) < 1e-9)      # last row before the upper moved
+    assert len(set(lo_d[split + 1:])) == 1 and len(set(up_d[:split + 1])) == 1
+    assert all(500.0 <= float(r[f]) <= 2500.0 for r in rows for f in ("lower_us", "upper_us"))
+    ok = subprocess.run([sys.executable, str(ROOT / "tools/check_log.py"), header["csv_path"], "--rate", "50"],
+                        capture_output=True, text=True)
+    assert ok.returncode == 0 and ok.stdout.startswith("PASS"), ok.stdout
+    assert abs(chip_us(bus, 12) - tm.angle_to_us(lo[1]["design_deg"])) <= tm.drv.tick_us, "keeps holding"
+    # the next run reads the held pulse through the new map: lower vertical = q1 90, glides from there
+    code, lines, rows2, header2 = run_main(["full_10s", "--dry-run", "--direction-checked"], bus, calib=data)
+    assert code == 0 and rows2[0]["phase"] == "glide", lines[-4:]
+    assert abs(float(rows2[0]["lower_deg"]) - 90.0) < tm.SLOW_SPEED * tm.DT + 0.3, rows2[0]
+    SEEN["commands"] += len(rows) + len(rows2)
+
+
+def test_align_key_repeat_cannot_run_ahead():
+    def jog(script):
+        bus, rows = setup(direction_checked=False)
+        raw = ((0.0, 180.0), (0.0, 180.0))
+        tm.set_angles(120.0, 120.0, raw, "jump")
+        with contextlib.redirect_stdout(io.StringIO()):
+            points, why = tm.align(Keys(script + [(60, "\n"), (0, "s"), (0, "s"), (0, "s")]))
+        assert why == "normal", why
+        return min(angles(rows, "lower")), points["lower"][0]["design_deg"]
+    burst = jog([(0, "D" * 40)])                       # 40 key repeats at once
+    assert abs(burst[0] - 115.0) < 1e-6 and abs(burst[1] - 115.0) < 1e-6, burst
+    spread = jog([(0, "D")] + [(13, "D")] * 7)          # control: the same 8 x 5 deg, one press per 13 ticks
+    assert abs(spread[0] - 80.0) < 1e-6, spread
+
+
+def test_align_needs_a_known_start_and_saves_only_a_finished_run():
+    bus = P.FakeBus()                                  # nothing held, no --start-deg
+    code, lines, rows, header = run_main(["--align", "--dry-run"], bus, keys=Keys([]))
+    assert code == 1 and rows == [] and "--start-deg" in " ".join(lines), lines
+    assert chip_us(bus, 12) is None and chip_us(bus, 13) is None, "no pulse may be sent"
+    bus = P.FakeBus()
+    code, lines, rows, header = run_main(["--align", "--dry-run", "--start-deg", "200,90"], bus, keys=Keys([]))
+    assert code == 1 and bus.writes == [], lines
+    # --start-deg: the first pulse jumps there; quitting saves nothing and keeps holding
+    bus = P.FakeBus()
+    code, lines, rows, header = run_main(["--align", "--dry-run", "--start-deg", "140,150"], bus,
+                                         keys=Keys([(0, "D"), (20, "q")]))
+    assert code == 0 and rows[0]["phase"] == "jump" and (float(rows[0]["lower_deg"]), float(rows[0]["upper_deg"])) == (140.0, 150.0)
+    assert header["summary"]["exit"] == "quit" and header["summary"]["saved"] is False
+    assert not Path(header["calib_path"]).exists() and chip_us(bus, 12) is not None
+    # Ctrl-C while jogging: holds where it is, nothing saved
+    fired = []
+
+    def ctrl_c(now):
+        if not fired and now >= 1000.5:
+            fired.append(now)
+            raise KeyboardInterrupt
+    bus = held_bus(120.0, 120.0)
+    code, lines, rows, header = run_main(["--align", "--dry-run"], bus, on_sleep=ctrl_c,
+                                         keys=Keys([(0, "D")] + [(13, "D")] * 5))
+    assert fired and code == 0 and header["summary"]["exit"] == "stopped (Ctrl-C)", header.get("summary")
+    assert header["summary"]["saved"] is False and not Path(header["calib_path"]).exists()
+    assert abs(chip_us(bus, 12) - tm.angle_to_us(float(rows[-1]["lower_deg"]))) <= tm.drv.tick_us
 
 
 def test_zz_preconditions():
