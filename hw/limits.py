@@ -42,6 +42,11 @@ SAFETY_WATCHDOG_S = 0.05            # control loop not updated for longer -> OFF
 LASER_SERVO_CENTER_US = 1500.0
 LASER_SERVO_FIRST_RUN_US = (500.0, 2500.0)   # every command is clipped into this band (src/pca9685.py)
 LASER_SERVO_FIRST_RUN_SPEED_US_S = 100.0     # glide speed between commands, ~9 deg/s
+# tools/laser_align.py (the student asked for it 2026-12-11 20:3x): jog the laser servos to the
+# boresight pose by eye, laser module power OFF. Same jog values as the mover align (approved 18:29).
+LASER_ALIGN_SPEED_DEG_S = 20.0               # jog speed in design servo degrees (11.1 us per deg)
+LASER_ALIGN_MAX_AHEAD_DEG = 5.0              # the jog target never runs more than this ahead of the command
+LASER_ALIGN_CHECK_DEG = 10.0                 # direction check: move this far from boresight, ask which way
 
 # --- PCA9685 #1 channel owners (Jetson, I2C bus 7, 0x40) -----------------------------------------
 # One chip, two processes (laser and target mover). Each process writes only the LEDn registers of
