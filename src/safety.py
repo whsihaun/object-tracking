@@ -52,6 +52,7 @@ UNSTABLE = "tracking_unstable"
 OCCLUDED = "occluded"
 WATCHDOG = "watchdog"
 LATCHED = "latched"
+CLOSED = "closed"
 
 
 def _number(v) -> bool:
@@ -191,6 +192,8 @@ class LaserGate:
     A watchdog trip (or trip() from the caller, e.g. a failed thread) latches: the laser stays OFF
     with the reason "latched" until the arm switch has been seen OFF and then ON again, so a person
     has to act before the laser can come back (pattern from aegis SafetyStateMachine FAULT -> reset).
+    close() (LaserGuard: exit, exception, signal) writes OFF and keeps the gate OFF for good, so a
+    control thread still ticking during shutdown cannot switch the laser back ON.
     """
 
     def __init__(self, output: "LaserOutput", cfg: SafetyConfig) -> None:
@@ -199,6 +202,7 @@ class LaserGate:
         self._lock = threading.RLock()      # re-entrant: a signal handler may call force_off() mid-update
         self.on = False
         self.latched: Optional[str] = None
+        self.closed: Optional[str] = None
         self._arm_off_since_latch = False
         self.ticks = 0
         self.audit: list[AuditEntry] = []
@@ -220,6 +224,8 @@ class LaserGate:
                 self._latch(state.now, WATCHDOG)
             if self.latched is not None:
                 d = Decision(False, d.reasons + (LATCHED,))
+            if self.closed is not None:
+                d = Decision(False, d.reasons + (CLOSED,))
             self.blocked_ticks.update(d.reasons)
             self._apply(d, state.now)
             return d
@@ -231,8 +237,15 @@ class LaserGate:
                 self._latch(now, reason)
             self._apply(Decision(False, (LATCHED,)), now)
 
+    def close(self, reason: str) -> None:
+        """Write OFF and stay OFF for good: every later update() decides OFF with the reason "closed"."""
+        with self._lock:
+            if self.closed is None:
+                self.closed = reason
+            self.force_off(reason)
+
     def force_off(self, reason: str) -> None:
-        """Write OFF unconditionally (LaserGuard: exit, exception, signal)."""
+        """Write OFF unconditionally (LaserGuard start; close() for exit, exception, signal)."""
         with self._lock:
             self._out.set(False)
             if self.on:
@@ -260,6 +273,8 @@ class LaserGate:
 class LaserGuard:
     """with-block that switches the laser OFF on normal exit, exceptions, Ctrl-C, SIGTERM and atexit.
 
+    Entering writes OFF; every way out (exit, exception, signal, atexit) calls LaserGate.close(), so the
+    laser stays OFF afterwards even if a control thread is still ticking.
     SIGINT / SIGTERM first switch the laser OFF, then raise KeyboardInterrupt / SystemExit so the
     program still unwinds through its finally blocks. Signal handlers can only be installed from
     the main thread; elsewhere `signals_installed` is False and only the other paths apply.
@@ -272,7 +287,7 @@ class LaserGuard:
         self.signals_installed = False
 
     def _off(self, reason: str) -> None:
-        self._gate.force_off(reason)
+        self._gate.close(reason)
 
     def _handler(self, signum, frame) -> None:
         self._off(f"signal {signal.Signals(signum).name}")
@@ -281,7 +296,7 @@ class LaserGuard:
         raise SystemExit(128 + signum)
 
     def __enter__(self) -> "LaserGuard":
-        self._off("guard start")
+        self._gate.force_off("guard start")
         if threading.current_thread() is threading.main_thread():
             for s in self._signals:
                 self._saved[s] = signal.signal(s, self._handler)

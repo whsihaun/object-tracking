@@ -215,6 +215,22 @@ def test_trip_latches_too():
     SEEN["laser_writes"] += len(laser.history)
 
 
+def test_closed_gate_stays_off():
+    laser = MockLaser()
+    gate = S.LaserGate(laser, make_cfg())
+    assert decide_gate(gate).on and laser.on
+    gate.close("exit")
+    n = len(laser.history)
+    for _ in range(5):
+        d = decide_gate(gate)
+        assert not d.on and d.reasons == (S.CLOSED,), d
+    gate.update(dataclasses.replace(OK, armed=False))      # cycling the arm switch does not reopen it
+    assert not decide_gate(gate).on
+    assert laser.history[n - 1] is False and True not in laser.history[n:], laser.history
+    assert gate.closed == "exit" and gate.off_events["exit"] == 1, (gate.closed, gate.off_events)
+    SEEN["laser_writes"] += len(laser.history)
+
+
 def guarded_run(raise_inside):
     laser = MockLaser()
     gate = S.LaserGate(laser, make_cfg())
@@ -229,8 +245,17 @@ def guarded_run(raise_inside):
     after = {s: signal.getsignal(s) for s in before}
     assert guard.signals_installed and after == before, "signal handlers were not restored"
     assert laser.history[-1] is False and not laser.on, laser.history
+    d = decide_gate(gate)                                  # a control thread still ticking after the exit
+    assert not d.on and S.CLOSED in d.reasons and not laser.on, (d, laser.history)
     SEEN["laser_writes"] += len(laser.history)
     return caught, gate
+
+
+def decide_gate(gate, state=OK):
+    d = gate.update(state)
+    SEEN["decisions"] += 1
+    SEEN["on" if d.on else "off"] += 1
+    return d
 
 
 def test_guard_exception_turns_off():
