@@ -340,6 +340,31 @@ class PCA9685LaserSwitch(LaserOutput):
         self._off()
 
 
+class PCA9685Reader:
+    """Read-only view of the chip for a process that only watches it (tools/laser_gate_run.py): the held
+    servo pulses of ch0 / ch1 and whether the chip is awake at the servo prescale. It has no write path
+    at all; byte reads only (no auto-increment needed)."""
+
+    def __init__(self, bus, address: int = ADDRESS, freq_hz: float = SERVO_FREQ_HZ, osc_hz: float = OSC_HZ) -> None:
+        self.bus, self.address = bus, address
+        self.prescale = prescale_for(freq_hz, osc_hz)
+        self.tick_us = (self.prescale + 1) / osc_hz * 1e6
+
+    def read(self, reg: int) -> int:
+        return self.bus.read_byte_data(self.address, reg)
+
+    def awake(self) -> bool:
+        """MODE1 SLEEP clear, PRE_SCALE at the servo rate, MODE2 not inverted: held pulses are on the pins."""
+        return (not self.read(MODE1) & MODE1_SLEEP and self.read(PRE_SCALE) == self.prescale
+                and not self.read(MODE2) & MODE2_INVRT)
+
+    def held_pulse_us(self, ch: int):
+        """The plain servo pulse ch holds (ON = 0, OFF = counts, no full bits) in us, else None."""
+        st = decode_channel([self.read(led_reg(ch) + i) for i in range(4)])
+        if st["full_on"] or st["full_off"] or st["on"] != 0 or st["off"] == 0:
+            return None
+        return st["off"] * self.tick_us
+
 class FakeBus:
     """In-memory PCA9685 register file for tests and --dry-run (same calls as smbus2.SMBus).
 

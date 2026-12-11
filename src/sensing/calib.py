@@ -1,8 +1,14 @@
 """Conversions between raw values and physical quantities (AGENTS.md 5-5 and section 8: only here).
 
 So far: laser servo pulse [us] <-> laser angle (pan, tilt) [deg], from hw/laser_calib.json written by
-tools/laser_align.py. Still to come here: camera intrinsics / distortion, px <-> mm on the board,
-camera-laser parallax, and the mm -> laser angle map (docs/design/09 stages 2-3).
+tools/laser_align.py; a ball-scale px -> mm (the 40 mm ball's own diameter in the image); and a
+provisional laser angle -> aim point on the board [mm] from the tape-measured rig geometry below.
+Still to come here: camera intrinsics / distortion, px <-> mm on the board, camera-laser parallax,
+and the measured mm -> laser angle map (docs/design/09 stages 2-3), which replaces laser_aim_mm.
+
+Board frame (ASSUMED until D2 / docs/frames.md, same origin as hw/limits.py MOVER_BALL_AREA_MM):
+origin = centre of the board's bottom edge, x to the right and y up as seen from the camera / laser
+side, [mm], on the board surface.
 
 Laser angle convention (ASSUMED until decision D2 / docs/frames.md): seen from behind the laser,
 looking at the board, pan 0 / tilt 0 = the beam square to the board, pan + = the beam turns right,
@@ -63,3 +69,41 @@ def laser_deg(axis: str, us: float, calib: dict) -> float:
     """Servo pulse [us] -> laser angle [deg] (inverse of laser_us)."""
     c = calib[axis]
     return c["deg_ref"] + (us - c["us_ref"]) / c["us_per_deg"]
+
+
+# --- ball-scale px -> mm --------------------------------------------------------------------------
+BALL_DIAMETER_MM = 40.0          # table-tennis ball (AGENTS.md section 0: r = 20 mm)
+
+
+def ball_px_to_mm(px: float, diameter_px: float):
+    """A length in px near the ball -> mm, using the ball's detected diameter as the scale (at the
+    ball's depth only, no lens model). None if the diameter is not a positive finite number."""
+    if not (isinstance(diameter_px, (int, float)) and math.isfinite(diameter_px) and diameter_px > 0):
+        return None
+    return px * BALL_DIAMETER_MM / diameter_px
+
+
+# --- provisional laser angle -> aim point on the board ---------------------------------------------
+# Tape-measured by the student (message on 2026-12-12; clock read 02:22 after it): laser to board 400 mm,
+# ball to laser 300 mm, board 300 x 500 mm. Where the pivot faces the board (its foot point) is not
+# measured yet: None -> no aim point -> the gate keeps the laser OFF ("outside_work_area").
+LASER_TO_BOARD_MM = 400.0        # perpendicular distance from the pan / tilt pivot to the board
+LASER_PIVOT_XY_MM = None         # (x, y) of the pivot's foot point on the board, board frame
+
+
+def laser_aim_mm(pan_deg, tilt_deg, pivot_xy=None, distance_mm=None):
+    """Where the beam meets the board, board frame [mm]: pan turns about the vertical axis first,
+    tilt about the turned horizontal axis (pan servo below the tilt servo, ch0 lower):
+        x = x0 + D tan(pan),  y = y0 + D tan(tilt) / cos(pan)
+    Uses the boresight of hw/laser_calib.json as pan = tilt = 0 (square to the board, set by eye) and
+    ignores the beam's offset from the pivot. None if any input is missing or the beam misses the
+    board plane (|pan| or |tilt| >= 80 deg)."""
+    pivot_xy = LASER_PIVOT_XY_MM if pivot_xy is None else pivot_xy
+    d = LASER_TO_BOARD_MM if distance_mm is None else distance_mm
+    vals = (pan_deg, tilt_deg, d) + (tuple(pivot_xy) if pivot_xy is not None else (None,))
+    if pivot_xy is None or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in vals):
+        return None
+    if d <= 0 or abs(pan_deg) >= 80.0 or abs(tilt_deg) >= 80.0:
+        return None
+    p, t = math.radians(pan_deg), math.radians(tilt_deg)
+    return (pivot_xy[0] + d * math.tan(p), pivot_xy[1] + d * math.tan(t) / math.cos(p))
