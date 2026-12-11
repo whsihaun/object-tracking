@@ -75,8 +75,8 @@ def run(steps, bus=None, extra=()):
     return code, out.getvalue(), rows, head, calib, bus
 
 
-# pan: A (+5 deg) then Enter, direction y; tilt: d d d (-3 deg) then Enter, direction n
-GOOD = [(0, "y"), (5, "A"), (20, "\r"), (40, "y"), (5, "ddd"), (20, "\r"), (40, "n")]
+# pan: lower servo moved (l), A (+5 deg), Enter, direction y; tilt: upper (u), d d d (-3 deg), Enter, direction n
+GOOD = [(0, "y"), (5, "l"), (5, "A"), (20, "\r"), (40, "y"), (5, "u"), (5, "ddd"), (20, "\r"), (40, "n")]
 
 
 def test_calib_map_round_trip_and_refusals():
@@ -141,11 +141,23 @@ def test_no_pulse_before_the_laser_off_answer_and_quit_saves_nothing():
     for first in ("n", "\r", "x"):
         code, out, rows, head, calib, bus = run([(0, first)])
         assert code == 1 and bus.writes == [] and rows == [] and not calib.exists(), (first, out)
-    code, out, rows, head, calib, bus = run([(0, "y"), (5, "A"), (20, "\r"), (40, "y"), (5, "q")])
+    code, out, rows, head, calib, bus = run([(0, "y"), (5, "l"), (5, "A"), (20, "\r"), (40, "y"), (5, "q")])
     assert code == 1 and not calib.exists() and head["summary"]["exit"] == "quit" and rows, out[-300:]
-    code, out, rows, head, calib, bus = run([(0, "y"), (5, "A"), (10, "^C")])
+    code, out, rows, head, calib, bus = run([(0, "y"), (5, "l"), (5, "A"), (10, "^C")])
     assert code == 1 and not calib.exists() and head["summary"]["exit"].startswith("stopped"), out[-300:]
     assert pulse(bus, 0) is not None                                 # Ctrl-C holds where it is
+
+
+def test_swapped_plugs_stop_before_anything_is_recorded():
+    for script, words in (([(0, "y"), (5, "u")], "ch0 moved the UPPER servo"),                  # pan on the upper
+                          ([(0, "y"), (5, "l"), (5, "\r"), (40, "y"), (5, "l")], "ch1 moved the LOWER servo")):
+        code, out, rows, head, calib, bus = run(script)
+        assert code == 1 and not calib.exists() and words in out and "swap the servo plugs" in out, out[-500:]
+        assert head["summary"]["exit"].startswith("wrong servo"), head["summary"]["exit"]
+        assert "ident" in {r["phase"] for r in rows}
+    code, out, rows, head, calib, bus = run(GOOD)                    # control: the right answers save
+    idents = [float(r["pan_us"]) for r in rows if r["phase"] == "ident" and r["axis"] == "pan"]
+    assert code == 0 and abs(max(idents) - min(idents) - 2 * L.LASER_ALIGN_IDENT_DEG * K) < 0.02, (code, idents[:3])
 
 
 def test_joins_a_chip_where_the_mover_holds_and_keeps_its_pulses():
@@ -165,9 +177,12 @@ def test_joins_a_chip_where_the_mover_holds_and_keeps_its_pulses():
     assert {ch: pulse(bus, ch) for ch in (12, 13)} == before           # the mover still pulses as before
     new = bus.writes[n0:]
     assert [(r, v) for r, v in new if r not in LASER_REGS] == [], [(r, v) for r, v in new if r not in LASER_REGS][:4]
-    assert "jump" not in {r["phase"] for r in rows} and abs(float(rows[0]["pan_us"]) - 1600.0) < 3, rows[0]
+    held = head["settings"]["held_us"]["pan"]                         # 1600 us as the chip counts it
+    assert abs(held - 1600.0) <= 4.88 / 2 and "jump" not in {r["phase"] for r in rows}, (held, rows[0])
+    step = L.LASER_ALIGN_SPEED_DEG_S * A.DT * K
+    assert abs(float(rows[0]["pan_us"]) - held) <= step + 0.011, rows[0]     # first command: one step from there
     data = json.loads(calib.read_text())
-    assert abs(data["pan"]["boresight_us"] - (rows[0] and float(rows[0]["pan_us"]) + 5 * K)) < 0.01, data
+    assert abs(data["pan"]["boresight_us"] - (held + 5 * K)) < 0.01, data
     out2 = io.StringIO()
     with contextlib.redirect_stdout(out2):
         assert A.main(["--dry-run", "--release"], bus=bus) == 0

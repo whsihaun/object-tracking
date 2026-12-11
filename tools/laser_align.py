@@ -8,7 +8,10 @@
 AGENTS.md 3-1 / 8: the agent does not run this on hardware. The laser module stays unpowered: the tool
 asks first, never touches ch15 (src/pca9685.py refuses it) and logs laser_on 0 on every row.
 
-For each axis (pan, then tilt):
+For each axis (pan = the LOWER servo on ch0, turns left-right; then tilt = the UPPER servo on ch1,
+turns up-down; channels from hw/limits.py):
+  0. which servo: it wiggles +/- LASER_ALIGN_IDENT_DEG; answer u (the upper one moved) or l (the lower
+     one). A wrong answer means the plugs differ from hw/limits.py: stop, nothing saved.
   1. jog that servo with a / d (+1 / -1 deg of design pulse, 11.1 us), A / D (+5 / -5), space = stop,
      until the laser module points square to the board; Enter records the pulse (the boresight).
   2. direction: the servo moves +LASER_ALIGN_CHECK_DEG of design pulse; answer y if the module turned
@@ -46,12 +49,18 @@ JUMP_SETTLE_S = 1.0
 CENTER_US = 1500.0
 EXTRA_FIELDS = ("phase", "axis", "pan_us", "tilt_us", "clipped")
 WORD = {"pan": "RIGHT", "tilt": "UP"}
+SERVO = {"pan": "LOWER servo (ch0, pan: turns left-right)", "tilt": "UPPER servo (ch1, tilt: turns up-down)"}
+EXPECT = {"pan": "l", "tilt": "u"}                  # which servo each channel must move (hw/limits.py owner table)
 BORESIGHT = {"pan": "the laser module points square to the board, left-right (not turned left or right)",
              "tilt": "the laser module points square to the board, up-down (level with the board's normal)"}
 
 
 class Stop(Exception):
     """q pressed: leave without saving."""
+
+
+class WrongServo(Exception):
+    """The channel moved the other servo than hw/limits.py says: leave without saving."""
 
 
 class Aligner:
@@ -125,6 +134,24 @@ class Aligner:
                 print(f"      {axis} at {self.pose[axis]:.1f} us")
             moving = now_moving
 
+    def identify(self, axis):
+        """Wiggle this axis' channel; the student says which servo moved. Raises WrongServo."""
+        base = self.pose[axis]
+        amp = L.LASER_ALIGN_IDENT_DEG * CAL.DESIGN_US_PER_DEG
+        while True:
+            for _ in range(2):
+                self.glide(axis, base + amp, "ident")
+                self.glide(axis, base - amp, "ident")
+            self.glide(axis, base, "ident")
+            print("      Which servo moved?  u = the UPPER one (up-down), l = the LOWER one (left-right), "
+                  "r = show again")
+            ans = self.wait_key("ulr", "ident", axis)
+            if ans != "r":
+                break
+        if ans != EXPECT[axis]:
+            raise WrongServo(f"ch{CHANNELS[axis]} moved the {'UPPER' if ans == 'u' else 'LOWER'} servo, but "
+                             f"hw/limits.py has ch{CHANNELS[axis]} = {axis} ({SERVO[axis]})")
+
     def direction(self, axis, base_us):
         """Move +LASER_ALIGN_CHECK_DEG of design pulse, ask which way it went; back to base. Returns +1 / -1."""
         out = base_us + L.LASER_ALIGN_CHECK_DEG * CAL.DESIGN_US_PER_DEG
@@ -142,7 +169,9 @@ def run_align(a):
     data = {}
     try:
         for n, axis in enumerate(("pan", "tilt"), 1):
-            print(f"[{n}/2] move the {axis} servo (ch{CHANNELS[axis]}) until {BORESIGHT[axis]}")
+            print(f"[{n}/2] {SERVO[axis]}: first a short wiggle")
+            a.identify(axis)
+            print(f"      move it until {BORESIGHT[axis]}")
             print("      a / d = +1 / -1 deg, A / D = +5 / -5 deg, space = stop, Enter = record, q = quit")
             us = a.jog(axis)
             print(f"      recorded {axis} boresight = {us:.1f} us ({us - CENTER_US:+.1f} us from the centre)")
@@ -153,6 +182,11 @@ def run_align(a):
                   f"{WORD[axis].lower() if sign > 0 else 'the other way'})")
     except Stop:
         return None, "quit"
+    except WrongServo as e:
+        print(f"Stopped, nothing saved: {e}.")
+        print("  The plugs are the other way round: with J7 (servo power) OFF, swap the servo plugs on "
+              "ch0 and ch1 (lower = ch0, upper = ch1), then run this again.")
+        return None, f"wrong servo: {e}"
     except KeyboardInterrupt as e:
         return None, f"stopped ({str(e) or 'Ctrl-C'})"
     return data, "normal"
@@ -245,6 +279,7 @@ def _run(a, bus, drv, keys) -> int:
     settings = {"tool": "tools/laser_align.py", "dry_run": a.dry_run, "channels": CHANNELS,
                 "pulse_band_us": list(L.LASER_SERVO_FIRST_RUN_US), "jog_speed_deg_s": L.LASER_ALIGN_SPEED_DEG_S,
                 "max_ahead_deg": L.LASER_ALIGN_MAX_AHEAD_DEG, "check_deg": L.LASER_ALIGN_CHECK_DEG,
+                "ident_deg": L.LASER_ALIGN_IDENT_DEG, "servos": SERVO,
                 "design_us_per_deg": CAL.DESIGN_US_PER_DEG, "held_us": held, "start_us": a.start_us,
                 "calib_path": a.calib, "laser_power_off_confirmed": True,
                 "chip": {k: st[k] for k in ("before", "after", "mode", "others_pulsing")}}

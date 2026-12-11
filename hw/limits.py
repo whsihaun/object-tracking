@@ -47,6 +47,7 @@ LASER_SERVO_FIRST_RUN_SPEED_US_S = 100.0     # glide speed between commands, ~9 
 LASER_ALIGN_SPEED_DEG_S = 20.0               # jog speed in design servo degrees (11.1 us per deg)
 LASER_ALIGN_MAX_AHEAD_DEG = 5.0              # the jog target never runs more than this ahead of the command
 LASER_ALIGN_CHECK_DEG = 10.0                 # direction check: move this far from boresight, ask which way
+LASER_ALIGN_IDENT_DEG = 5.0                  # which-servo check: wiggle +/- this much before each axis
 
 # --- PCA9685 #1 channel owners (Jetson, I2C bus 7, 0x40) -----------------------------------------
 # One chip, two processes (laser and target mover). Each process writes only the LEDn registers of
