@@ -1,0 +1,158 @@
+{
+  "run_id": "2026-12-11-1846-mover-align",
+  "board": "jetson",
+  "csv": "2026-12-11-1846-mover-align-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "lower_deg",
+    "upper_deg",
+    "lower_us",
+    "upper_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-11 18:46:47 +0900",
+  "start_monotonic_s": 76369.105047908,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "51ddfea73d2fed39cf9c3eeba39834fe06cc682a",
+  "git_dirty": true,
+  "git_dirty_files": [
+    "M hw/limits.py",
+    " M mover/target_mover.py",
+    " M tests/test_mover.py"
+  ],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-11-2026 18:46:48 RAM 2135/7607MB (lfb 5x4MB) SWAP 0/3804MB (cached 0MB) CPU [3%@1036,5%@1036,7%@1036,3%@1036,0%@729,0%@729] GR3D_FREQ 0% cpu@49.406C soc2@48.531C soc0@48.656C gpu@49.531C tj@49.531C soc1@49.218C VDD_IN 4936mW/4936mW VDD_CPU_GPU_CV 635mW/635mW VDD_SOC 1433mW/1433mW",
+  "settings": {
+    "dry_run": false,
+    "mode": "align",
+    "refs": [
+      [
+        "lower",
+        180.0,
+        "stick 1 lies LEFT, horizontal (if it touches the floor first: just touching)"
+      ],
+      [
+        "lower",
+        90.0,
+        "stick 1 stands VERTICAL"
+      ],
+      [
+        "upper",
+        0.0,
+        "stick 2 is IN LINE with stick 1 (straight arm)"
+      ],
+      [
+        "upper",
+        -90.0,
+        "stick 2 is at a RIGHT ANGLE to stick 1, pointing to the right"
+      ]
+    ],
+    "jog_speed_deg_s": 20.0,
+    "max_ahead_deg": 5.0,
+    "dt_s": 0.02,
+    "channels": {
+      "lower": 12,
+      "upper": 13
+    },
+    "pulse_us_0_180": [
+      500,
+      2500
+    ],
+    "calib_path": "/home/sihaun-jetson/object-tracking/mover/calib.json",
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": []
+    },
+    "adopted_us": {
+      "12": 1058.96,
+      "13": 2254.56
+    },
+    "start_deg": null
+  },
+  "status": "closed",
+  "end_wall": "2026-12-11 18:49:33 +0900",
+  "end_monotonic_s": 76534.630569519,
+  "rows_written": 8176,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "ticks": 8176,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_pose_deg": [
+      75.99999999999861,
+      69.99999999999855
+    ],
+    "t0_monotonic_s": 76371.125613037,
+    "points": {
+      "lower": [
+        {
+          "q_deg": 180.0,
+          "us": 2500.0,
+          "design_deg": 180.0,
+          "pose": "stick 1 lies LEFT, horizontal (if it touches the floor first: just touching)"
+        },
+        {
+          "q_deg": 90.0,
+          "us": 1344.44,
+          "design_deg": 76.0,
+          "pose": "stick 1 stands VERTICAL"
+        }
+      ],
+      "upper": [
+        {
+          "q_deg": 0.0,
+          "us": 2388.89,
+          "design_deg": 170.0,
+          "pose": "stick 2 is IN LINE with stick 1 (straight arm)"
+        },
+        {
+          "q_deg": -90.0,
+          "us": 1277.78,
+          "design_deg": 70.0,
+          "pose": "stick 2 is at a RIGHT ANGLE to stick 1, pointing to the right"
+        }
+      ]
+    },
+    "calib": {
+      "lower": {
+        "q_ref": 180.0,
+        "us_ref": 2500.0,
+        "us_per_deg": 12.839555555555554,
+        "points": 2
+      },
+      "upper": {
+        "q_ref": 0.0,
+        "us_ref": 2388.89,
+        "us_per_deg": 12.345666666666666,
+        "points": 2
+      }
+    },
+    "calib_report": [
+      "lower: joint 90 deg = 1344.4 us = design servo angle 76.0 (design 90); 12.84 us/deg (design 11.11)",
+      "upper: joint -90 deg = 1277.8 us = design servo angle 70.0 (design 90); 12.35 us/deg (design 11.11)"
+    ],
+    "saved": true
+  }
+}

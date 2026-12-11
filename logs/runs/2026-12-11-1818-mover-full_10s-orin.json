@@ -1,0 +1,107 @@
+{
+  "run_id": "2026-12-11-1818-mover-full_10s",
+  "board": "jetson",
+  "csv": "2026-12-11-1818-mover-full_10s-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "lower_deg",
+    "upper_deg",
+    "lower_us",
+    "upper_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-11 18:18:36 +0900",
+  "start_monotonic_s": 74677.727935183,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "51ddfea73d2fed39cf9c3eeba39834fe06cc682a",
+  "git_dirty": true,
+  "git_dirty_files": [
+    "M mover/target_mover.py"
+  ],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-11-2026 18:18:37 RAM 2117/7607MB (lfb 4x4MB) SWAP 0/3804MB (cached 0MB) CPU [5%@1036,2%@1036,2%@1036,3%@1036,0%@729,0%@729] GR3D_FREQ 0% cpu@49.531C soc2@48.593C soc0@48.937C gpu@49.906C tj@49.906C soc1@49.687C VDD_IN 4904mW/4904mW VDD_CPU_GPU_CV 597mW/597mW VDD_SOC 1433mW/1433mW",
+  "settings": {
+    "dry_run": false,
+    "pattern": "full_10s",
+    "pattern_values": [
+      112.5,
+      40.5,
+      10,
+      115.0,
+      43,
+      2.5,
+      1
+    ],
+    "direction_checked": true,
+    "ranges_deg": [
+      [
+        70.0,
+        155.0
+      ],
+      [
+        70.0,
+        160.0
+      ]
+    ],
+    "max_speed_deg_s": 120.0,
+    "glide_speed_deg_s": 30.0,
+    "dt_s": 0.02,
+    "channels": {
+      "lower": 12,
+      "upper": 13
+    },
+    "pulse_us_0_180": [
+      500,
+      2500
+    ],
+    "offsets_deg": {
+      "lower": 0.0,
+      "upper": 180.0
+    },
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": []
+    },
+    "adopted_us": {
+      "12": 1590.8799999999999,
+      "13": 1590.8799999999999
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-11 18:18:52 +0900",
+  "end_monotonic_s": 74693.751397184,
+  "rows_written": 701,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "ticks": 701,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_pose_deg": [
+      153.0,
+      158.0
+    ],
+    "t0_monotonic_s": 74679.748360371
+  }
+}

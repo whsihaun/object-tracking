@@ -1,0 +1,114 @@
+{
+  "run_id": "2026-12-11-1844-mover-align",
+  "board": "jetson",
+  "csv": "2026-12-11-1844-mover-align-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "lower_deg",
+    "upper_deg",
+    "lower_us",
+    "upper_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-11 18:44:40 +0900",
+  "start_monotonic_s": 76241.79632679,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "51ddfea73d2fed39cf9c3eeba39834fe06cc682a",
+  "git_dirty": true,
+  "git_dirty_files": [
+    "M hw/limits.py",
+    " M mover/target_mover.py",
+    " M tests/test_mover.py"
+  ],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-11-2026 18:44:41 RAM 2128/7607MB (lfb 5x4MB) SWAP 0/3804MB (cached 0MB) CPU [2%@729,5%@729,1%@729,2%@729,0%@729,0%@729] GR3D_FREQ 0% cpu@49.125C soc2@48.125C soc0@48.25C gpu@49.5C tj@49.5C soc1@48.843C VDD_IN 4864mW/4864mW VDD_CPU_GPU_CV 598mW/598mW VDD_SOC 1435mW/1435mW",
+  "settings": {
+    "dry_run": false,
+    "mode": "align",
+    "refs": [
+      [
+        "lower",
+        180.0,
+        "stick 1 lies LEFT, horizontal (if it touches the floor first: just touching)"
+      ],
+      [
+        "lower",
+        90.0,
+        "stick 1 stands VERTICAL"
+      ],
+      [
+        "upper",
+        0.0,
+        "stick 2 is IN LINE with stick 1 (straight arm)"
+      ],
+      [
+        "upper",
+        -90.0,
+        "stick 2 is at a RIGHT ANGLE to stick 1, pointing to the right"
+      ]
+    ],
+    "jog_speed_deg_s": 20.0,
+    "max_ahead_deg": 5.0,
+    "dt_s": 0.02,
+    "channels": {
+      "lower": 12,
+      "upper": 13
+    },
+    "pulse_us_0_180": [
+      500,
+      2500
+    ],
+    "calib_path": "/home/sihaun-jetson/object-tracking/mover/calib.json",
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": []
+    },
+    "adopted_us": {
+      "12": 497.76,
+      "13": 2254.56
+    },
+    "start_deg": null
+  },
+  "status": "closed",
+  "end_wall": "2026-12-11 18:46:46 +0900",
+  "end_monotonic_s": 76367.404142001,
+  "rows_written": 6180,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "stopped (Ctrl-C)",
+    "ticks": 6180,
+    "clipped": 223,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_pose_deg": [
+      50.1999999999999,
+      157.9104
+    ],
+    "t0_monotonic_s": 76243.817722457,
+    "points": {
+      "lower": [],
+      "upper": []
+    },
+    "saved": false
+  }
+}

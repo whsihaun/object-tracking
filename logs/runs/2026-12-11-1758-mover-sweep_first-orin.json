@@ -1,0 +1,102 @@
+{
+  "run_id": "2026-12-11-1758-mover-sweep_first",
+  "board": "jetson",
+  "csv": "2026-12-11-1758-mover-sweep_first-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "lower_deg",
+    "upper_deg",
+    "lower_us",
+    "upper_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-11 17:58:13 +0900",
+  "start_monotonic_s": 73454.6688562,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "51ddfea73d2fed39cf9c3eeba39834fe06cc682a",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-11-2026 17:58:14 RAM 2128/7607MB (lfb 4x4MB) SWAP 0/3804MB (cached 0MB) CPU [0%@1036,2%@1036,3%@1036,1%@1036,0%@729,1%@729] GR3D_FREQ 0% cpu@49.093C soc2@48.093C soc0@48.281C gpu@49.437C tj@49.437C soc1@48.812C VDD_IN 4864mW/4864mW VDD_CPU_GPU_CV 597mW/597mW VDD_SOC 1435mW/1435mW",
+  "settings": {
+    "dry_run": false,
+    "pattern": "sweep_first",
+    "pattern_values": [
+      90.0,
+      8,
+      6,
+      90.0,
+      8,
+      4,
+      5
+    ],
+    "direction_checked": false,
+    "ranges_deg": [
+      [
+        80.0,
+        100.0
+      ],
+      [
+        80.0,
+        100.0
+      ]
+    ],
+    "max_speed_deg_s": 30.0,
+    "glide_speed_deg_s": 30.0,
+    "dt_s": 0.02,
+    "channels": {
+      "lower": 12,
+      "upper": 13
+    },
+    "pulse_us_0_180": [
+      500,
+      2500
+    ],
+    "offsets_deg": {
+      "lower": 0.0,
+      "upper": 180.0
+    },
+    "chip": {
+      "before": {
+        "mode1": 177,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "owner",
+      "others_pulsing": []
+    },
+    "adopted_us": {}
+  },
+  "status": "closed",
+  "end_wall": "2026-12-11 17:59:18 +0900",
+  "end_monotonic_s": 73519.713538278,
+  "rows_written": 3152,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "ticks": 3152,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_pose_deg": [
+      98.0,
+      98.0
+    ],
+    "t0_monotonic_s": 73456.690677294
+  }
+}
