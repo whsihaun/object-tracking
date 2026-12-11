@@ -6,9 +6,10 @@ docs/design/08_safety.md section 2 -- the laser is ON only while ALL of these ho
   work area     the aim point (x, y) [mm] is inside hw/limits.py LASER_WORK_AREA_MM
   tracking      the target was detected in the last N frames in a row and its position std is small
   occlusion     the last target detection is no older than the occlusion timeout
-  intrusion     no large object (hand, person) is detected in the work area
   watchdog      the control loop updated within the watchdog time (a trip latches, see LaserGate)
   exit          exceptions, Ctrl-C, SIGTERM and normal exit switch the laser OFF (LaserGuard)
+No software intrusion check (AGENTS.md r5, 2026-12-12): a person switches the arm OFF or unplugs the
+laser before reaching into the work area.
 
 The conditions cannot be switched off by configuration. Thresholds live in hw/limits.py and may be
 changed through an approved plan, but a None / zero / negative / infinite / NaN threshold is
@@ -49,7 +50,6 @@ ANGLE_LIMIT = "angle_limit"
 WORK_AREA = "outside_work_area"
 UNSTABLE = "tracking_unstable"
 OCCLUDED = "occluded"
-INTRUSION = "intrusion"
 WATCHDOG = "watchdog"
 LATCHED = "latched"
 
@@ -115,7 +115,6 @@ class SafetyState:
     consecutive_detections: int         # target detected in this many frames in a row
     pos_std_mm: float                   # target position std from the tracker [mm]
     last_detection_t: Optional[float]   # time of the last target detection
-    intrusion: bool                     # large object in the work area (must be exactly False)
     last_loop_t: float                  # time the control loop last updated
 
 
@@ -174,8 +173,6 @@ def allow_laser(state: SafetyState, cfg: SafetyConfig) -> Decision:
         reasons.append(UNSTABLE)
     if not _age_ok(state.now, state.last_detection_t, cfg.occlusion_timeout_s):
         reasons.append(OCCLUDED)
-    if state.intrusion is not False:
-        reasons.append(INTRUSION)
     if not _age_ok(state.now, state.last_loop_t, cfg.watchdog_s):
         reasons.append(WATCHDOG)
     return Decision(not reasons, tuple(reasons))

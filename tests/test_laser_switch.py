@@ -142,7 +142,7 @@ def test_arm_reader_needs_stable_high_and_drops_at_once():
 
 def state(now, **kw):
     base = dict(now=now, armed=True, pan_deg=0.0, tilt_deg=0.0, aim_xy_mm=(0.0, 0.0), consecutive_detections=10,
-                pos_std_mm=1.0, last_detection_t=now, intrusion=False, last_loop_t=now)
+                pos_std_mm=1.0, last_detection_t=now, last_loop_t=now)
     base.update(kw)
     return S.SafetyState(**base)
 
@@ -159,7 +159,7 @@ def test_gate_over_the_real_switch():
     assert output(bus) is False                            # OFF from the first moment
     assert gate.update(state(1.0)).on and output(bus) is True
     for kw, reason in ((dict(armed=False), S.DISARMED), (dict(pan_deg=25.0), S.ANGLE_LIMIT),
-                       (dict(aim_xy_mm=(150.0, 0.0)), S.WORK_AREA), (dict(intrusion=True), S.INTRUSION),
+                       (dict(aim_xy_mm=(150.0, 0.0)), S.WORK_AREA), (dict(last_detection_t=1.5), S.OCCLUDED),
                        (dict(consecutive_detections=2), S.UNSTABLE)):
         d = gate.update(state(2.0, **kw))
         assert not d.on and reason in d.reasons and output(bus) is False, (kw, d)

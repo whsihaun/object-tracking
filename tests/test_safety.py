@@ -47,7 +47,7 @@ def make_cfg():
 
 OK = S.SafetyState(now=10.0, armed=True, pan_deg=0.0, tilt_deg=0.0, aim_xy_mm=(0.0, 200.0),
                    consecutive_detections=L.SAFETY_CONFIRM_FRAMES, pos_std_mm=2.0,
-                   last_detection_t=9.99, intrusion=False, last_loop_t=9.995)
+                   last_detection_t=9.99, last_loop_t=9.995)
 
 
 def decide(state, cfg, fn=None):
@@ -69,7 +69,6 @@ SINGLE_BREAKS = [
     (S.UNSTABLE, dict(pos_std_mm=L.SAFETY_POS_STD_MAX_MM + 0.1)),
     (S.OCCLUDED, dict(last_detection_t=10.0 - L.SAFETY_OCCLUSION_TIMEOUT_S - 0.01)),
     (S.OCCLUDED, dict(last_detection_t=None)),
-    (S.INTRUSION, dict(intrusion=True)),
     (S.WATCHDOG, dict(last_loop_t=10.0 - L.SAFETY_WATCHDOG_S - 0.01)),
 ]
 
@@ -95,12 +94,12 @@ def test_each_condition_alone_turns_off():
 
 
 def test_checker_catches_a_gate_that_ignores_a_condition():
-    def broken(state, cfg):                               # positive control: intrusion ignored
+    def broken(state, cfg):                               # positive control: arm switch ignored
         d = S.allow_laser(state, cfg)
-        reasons = tuple(r for r in d.reasons if r != S.INTRUSION)
+        reasons = tuple(r for r in d.reasons if r != S.DISARMED)
         return S.Decision(not reasons, reasons)
     failures = check_conditions(broken, make_cfg())
-    assert len(failures) == 1 and "intrusion" in failures[0], failures
+    assert len(failures) == 1 and "armed" in failures[0], failures
 
 
 def test_threshold_values_still_on():
@@ -147,7 +146,6 @@ def test_bad_inputs_turn_off():
         (S.UNSTABLE, dict(pos_std_mm=nan)), (S.UNSTABLE, dict(pos_std_mm=-1.0)),
         (S.UNSTABLE, dict(consecutive_detections=5.0)), (S.UNSTABLE, dict(consecutive_detections=True)),
         (S.OCCLUDED, dict(last_detection_t=nan)), (S.OCCLUDED, dict(last_detection_t=10.5)),   # future
-        (S.INTRUSION, dict(intrusion=None)), (S.INTRUSION, dict(intrusion=0)),
         (S.WATCHDOG, dict(last_loop_t=inf)), (S.WATCHDOG, dict(last_loop_t=10.5)),             # future
     ]
     for reason, change in cases:
@@ -184,10 +182,10 @@ def test_gate_switches_records_and_counts():
     assert laser.history == [False], "the gate must write OFF when it is created"
     assert gate.update(OK).on and laser.on
     gate.update(OK)                                        # no change -> no second write
-    d = gate.update(dataclasses.replace(OK, intrusion=True))
+    d = gate.update(dataclasses.replace(OK, armed=False))
     assert not d.on and not laser.on and laser.history == [False, True, False], laser.history
-    assert gate.off_events[S.INTRUSION] == 1 and gate.blocked_ticks[S.INTRUSION] == 1
-    assert [a.kind for a in gate.audit] == ["on", "off"] and gate.audit[1].detail == S.INTRUSION, gate.audit
+    assert gate.off_events[S.DISARMED] == 1 and gate.blocked_ticks[S.DISARMED] == 1
+    assert [a.kind for a in gate.audit] == ["on", "off"] and gate.audit[1].detail == S.DISARMED, gate.audit
     SEEN["laser_writes"] += len(laser.history)
 
 
