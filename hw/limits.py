@@ -4,10 +4,10 @@ Changing any value here needs an approved plan and a `rules:` or `hw:` commit
 that says which value moved from what to what. Keep the mechanical stops
 slightly outside these software limits so the software limit is hit first.
 
-The generic SERVO_* / MOTOR_* values are still starter placeholders. The LASER_*
-limits are None until the laser rig is measured: src/safety.py keeps the laser OFF
-while any of them is None. The MOVER_* values are rig assumptions with their source
-next to each; re-check them once the rig is measured.
+The generic SERVO_* / MOTOR_* values are still starter placeholders. The LASER_PAN_DEG /
+LASER_TILT_DEG / LASER_WORK_AREA_MM limits come from the tape-measured rig (2026-12-12);
+src/safety.py keeps the laser OFF while any of them is None. The MOVER_* values are rig
+assumptions with their source next to each; re-check them once the rig is measured.
 """
 
 # Servo / motor command limits (fill in from your rig, with the source of each number)
@@ -19,11 +19,17 @@ MOTOR_MAX_DUTY = 0.6    # fraction of full PWM duty for first runs; raise only a
 STALL_TIMEOUT_S = 2.0
 
 # --- Laser pan / tilt and the laser safety gate (Jetson, src/safety.py) ----------------------------
-# No source yet: the laser rig is not built or measured. None keeps the laser OFF (reason
-# "limits_unset"); replace each with a measured value and its source (approved plan + hw: commit).
-LASER_PAN_DEG = None        # (min, max) laser pan command [deg]; angle frame in docs/frames.md (D2, open)
-LASER_TILT_DEG = None       # (min, max) [deg]; the max must keep the beam below eye level (08 section 1)
-LASER_WORK_AREA_MM = None   # polygon ((x, y), ...) [mm] on the board, inside the backboard edge (08 section 2)
+# Values decided by the student 2026-12-12 (clock read 02:59 just after the approval), from the agent's
+# proposal on the tape-measured rig: board 500 wide x 300 tall, laser pivot centred left-right and
+# 200 mm above the board's bottom edge, 400 mm from the board (src/sensing/calib.py). Board frame:
+# origin at the bottom edge centre, x right, y up [mm]. Angles are about the hw/laser_calib.json
+# boresight (set by eye, design slope): the aim point is rough until the stage-3 grid, hence the margin.
+# Two layers: anywhere in the angle box the beam lands on the board (corners x -195 / +178, y 38..255 by
+# calib.laser_aim_mm); the work area is the board inset by 50 mm (about 7 deg at 400 mm), checked on
+# the aim point. None would keep the laser OFF (reason "limits_unset").
+LASER_PAN_DEG = (-26.0, 24.0)     # [deg]; +24.6 is the servo end (2500 us) right of the 00:42 boresight
+LASER_TILT_DEG = (-20.0, 7.0)     # [deg]; the low max keeps the beam below the board's top edge (y 300)
+LASER_WORK_AREA_MM = ((-200.0, 50.0), (200.0, 50.0), (200.0, 250.0), (-200.0, 250.0))   # board inset 50 mm
 # Safety gate thresholds: agent assumptions, not measured (plan approved by the student 2026-12-01).
 SAFETY_CONFIRM_FRAMES = 5           # consecutive target detections before the laser may turn on
 SAFETY_POS_STD_MAX_MM = 10.0        # target position std above this = tracking not stable (ball radius 20 mm)

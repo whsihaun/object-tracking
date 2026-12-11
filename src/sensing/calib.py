@@ -85,10 +85,11 @@ def ball_px_to_mm(px: float, diameter_px: float):
 
 # --- provisional laser angle -> aim point on the board ---------------------------------------------
 # Tape-measured by the student (message on 2026-12-12; clock read 02:22 after it): laser to board 400 mm,
-# ball to laser 300 mm, board 300 x 500 mm. Where the pivot faces the board (its foot point) is not
-# measured yet: None -> no aim point -> the gate keeps the laser OFF ("outside_work_area").
+# ball to laser 300 mm, board 300 x 500 mm. Board 500 wide x 300 tall, laser set on the board's centre
+# line left-right, 200 mm high (student's message; clock read 02:57 after it; "높이" taken as above the
+# board's bottom edge). None for the pivot would mean no aim point (the gate keeps the laser OFF).
 LASER_TO_BOARD_MM = 400.0        # perpendicular distance from the pan / tilt pivot to the board
-LASER_PIVOT_XY_MM = None         # (x, y) of the pivot's foot point on the board, board frame
+LASER_PIVOT_XY_MM = (0.0, 200.0)  # (x, y) of the pivot's foot point on the board, board frame
 
 
 def laser_aim_mm(pan_deg, tilt_deg, pivot_xy=None, distance_mm=None):
