@@ -1,38 +1,40 @@
-# Handoff: 규칙 r3 → 공유 PCA 코드 규칙 → 표적기 젯슨 이식 → 0 단계 마무리 (ch15 LED · arm · 안전) → 2 단계 계획 → 문서 반영 → 이월
+# Handoff: 첫 레이저 점등 (게이트 경유) 완료 → 조준 보정 → 게이트 틱 간격 → 기록 정리 → 이월
 
-**Last session close**: 2026-12-11 03:52 (12-10 14:34 시작, PCA9685 #1 서보 첫 구동 · 리본 역방향으로 버스 1 멈춤 · 표적기를 젯슨 PCA 하나로 · 한계 500 ~ 2500 µs → 02:55 서보 4 개 동시 구동 PASS)
-**상태**: ready — 회의록 `2026-12-10-1434-…` 검토 완료 (조시현 12-11 03:55). `2026-12-01-1936-…` · `2026-12-09-2114-…` 외 이전 회의록은 Draft
+**Last session close**: 2026-12-12 16:41 (12-11 03:55 시작, 스모크 · 표적기 젯슨 구동 · 레이저 서보 보정 · r4 · r5 · 한계 · 틱 진단 · LED 시험 → 16:38 레이저 게이트 런 PASS by 학생 눈 · 로그)
+**상태**: ready — 회의록 `2026-12-11-0356-smoke-mover-jetson.md` 는 Draft (학생 검토 전)
 
 ## 세션 시작의 순서
-1. `date` → `git pull` → `git log --oneline a7cedd9..HEAD` 로 노트북 · 오린 커밋을 **전부** 확인 (첫 줄 = 이 세션의 종료 `notes:` 커밋)
-2. 이 파일 · 회의록 `2026-12-10-1434-…` 정독 → 아래 시퀀스를 계획으로 보고 → 승인 후 착수. 첫 입력이 질문이어도 답 끝에 계획을 붙임. 답은 한국어로
+1. `date` → `git pull` → `git log --oneline 629f535..HEAD` 로 노트북 · 오린 커밋을 **전부** 확인 (첫 줄 = 이 세션의 종료 `notes:` 커밋)
+2. 이 파일 · 위 회의록 정독 → 아래 시퀀스를 계획으로 보고 → 승인 후 착수. **답은 전부 한국어** (진행 중 글 포함)
+3. 젯슨을 재부팅했으면 `cat /sys/devices/platform/bus@0/c250000.i2c/power/control` 이 `on` 인지 확인 → 아니면 학생이 `echo on | sudo tee …/power/control` (도구도 경고함)
 
 ## 다음 작업 시퀀스 (단일)
-1. **`AGENTS.md` r3** (학생 승인 → `rules:` 단독 커밋 + §9 한 줄): §0 보드 줄 · §8 적용 범위 · 표적기 줄의 「Raspberry Pi 3B + PCA9685 #2」 → 「젯슨 · PCA9685 #1 ch12 · ch13 (별도 프로세스, 명령 로그는 평가에만)」. 근거 = 학생 12-10 16:10 · 22:27 · 12-11 02:03 · 03:26
-2. **공유 PCA 코드 규칙** (계획 승인 → `hw:`): `hw/limits.py` 에 채널 소유 표 하나 (레이저 0 · 1 · 15, 표적기 12 · 13). 칩 깨우기 · 재우기 · PRE_SCALE 은 한 프로세스만 (다른 쪽은 자기 채널만 씀). `servo_first_drive.py` 의 표적기 자르기를 fail-safe 로 (넓은 폭은 레이저 채널만, 나머지는 ±20°). 「Enter 대기」 시간 제한 (넘으면 해제). `hw/limits.py` 표적기 머리말 (Pi 3B · #2) 갱신. 양성 대조 = 표 밖 채널 · 겹친 소유
-3. **표적기 코드 젯슨 이식**: `mover/target_mover.py` 의 Pi 검사 → 젯슨 · `src/pca9685.py` · ch12 · 13, `tests/test_mover.py` 갱신 → 학생 입회 `sweep_first` → 방향 맞으면 `--direction-checked` (`Commands cut by the limits: 0`). ch12 · 13 배선으로는 아직 구동 안 함
-4. **0 단계 마무리** (`09` 완료 기준): ① 레이저 자리 LED 로 ch15 ON / OFF · 강제 종료 뒤 ch15 OFF ② arm 핀 31 (arm ON / OFF) ③ 안전 조건 각각이 OFF 를 만드는지 ④ 서보 동시 구동 리셋 없음 확증 (02:55 는 n = 1). §3-1 학생 실행, 에이전트는 명령 · 정상 동작 · 중단 기준
-5. **2 단계 시스템 식별 계획**: 서보별 펄스 → 각도 매핑 (MG90S 500 ~ 2500 = 0 ~ 180° 가정 확인), 지연 L (LED 점멸 · 계단 명령), 최대 각속도. 좌표 D2 (`docs/frames.md`) 결정이 먼저
-6. **문서 반영** (한 커밋, 승인 뒤): `02` 결정 행 (이 세션 6 건 + 이전 이월: 11-21 ~ 12-09 목록은 회의록 `2026-12-01-1936-…`) · `docs/parts-list.md` (PCA #2 · P3 · P4 · P5 · 젯봇 서보 빠짐, T형 · 리본 사용) · `cad/README` (`breadboard_jetson_integrated.png` · `ribbon_map_test.png` 행, `breadboard_jetson.png` · `breadboard_mover.png` 대체 표시) · `03` 2 절 (서보 4 개 J7 하나) → 대조 필드 수
-7. **이월** (차례대로): 규칙 적재 양성 대조 (새 대화에서 「§0 결정자 · 표적기 보드 · §8 레이저 ON 조건」, r3 뒤 기대값 갱신) → 결정 ③ ~ ⑧ (궤적 · 예측기 평가 · center · 동기 LED 핀 · 77° 카메라) → 저항 띠 그림 계획 → 멀티미터 확보 → 배경판 실측 (60 × 45 × 1.8 가정) → 회로 실물 확인 → 리그 · 브래킷 실측
+1. **회의록 검토** (학생) + 기록용 질문 두 개: 16:25 「YwRobot 이 문제」 의 내용, I2C PM udev 규칙 여부
+2. **조준 보정**: 다른 세션이 12-12 03 시쯤 만든 미커밋 파일 (`docs/design/17_…` · `src/track/` · `tools/aim_calib.py` · `tools/track_run.py` · `train/` · `tests/_runner.py` · `tests/test_track_*.py`) 의 출처 · 사용 여부를 학생에게 확인 → 읽고 검토 · `--fake` 시험 → 계획 (목표 / 단계 / 검증: 격자 사이 검증점 잔차 [px] · [deg]) 승인 → 학생 입회 실행 (빔은 게이트 경유, 손 넣기 전 arm OFF, 서보 · 레이저 명령은 학생이 입력)
+3. **게이트 틱 간격**: 긴 게이트 런 4 개 중 3 개 VOID (1557 · 1627 · 1638, 최대 16 ~ 21 ms). 실제 런의 큰 간격 시점에 단계별 시간을 남기는 계측 계획 → 원인이 하나가 될 때까지 고치지 않음 (§5-2). 추적 런을 측정으로 쓰기 전에 끝냄
+4. **실험 기록 정리** (승인 뒤): `logs/experiments/2026-12-11-integrated-smoke.md` 결과 절 · 틱 프로브 (E1 ~ E15, c · g 런, 스크립트는 scratch 에만 있음) · LED / 레이저 게이트 런 기록
+5. **문서 반영** (한 커밋): `02` 결정 행 (이 회의록의 결정 + 이전 이월) · `cad/README` (새 그림 `breadboard_j5_led` · `_testA` · `_testB` · `breadboard_j11_ch15_w8` · `breadboard_j5_laser`) · `docs/parts-list.md` · `03` 2 절 → 대조 필드 수
+6. **이월** (차례대로): 규칙 개정 후보 승격 (이 회의록 5 + 이전 38) → 04:07 ch12 · 13 무동작 · 해제 뒤 팔 안 쓰러짐 확인 → 카메라 int01 검출 0 (불 켜짐) → 2 단계 시스템 식별 (지연 L · 각속도) · D2 `docs/frames.md` → 1424 런 가림 중 작은 오검출 (20 ~ 44 px)
 
 ## 핵심 진입점
-- `AGENTS.md` (r2) · `hw/limits.py` · `src/pca9685.py` · `tools/servo_first_drive.py` (`--channels` · `--swing-us` · `--cycles` · `--together`) · `tests/test_pca9685.py` (34/34)
-- 조립도 `cad/breadboard_integrated.py` (현재 배선, 양성 대조 8) · 리본 시험 `cad/ribbon_map_test.py` · 표적기 `mover/target_mover.py` · 젯슨 코드 `src/` · `tools/vision_run.py`
+- `tools/laser_gate_run.py` (카메라 → 추적 → `LaserGate` → ch15, 100 Hz, 틱당 칩 전송 3) · `src/pca9685.py` (`snapshot` · `state(block)` · `bus_runtime_pm`) · `src/safety.py` · `hw/limits.py` · `src/sensing/calib.py` · `hw/laser_calib.json` · `mover/calib.json`
+- 레이저 게이트 명령: `.venv/bin/python tools/laser_gate_run.py --run-id $(date +%Y-%m-%d-%H%M)-lasergate --seconds 60 --exposure-us 2000 --gain 8 --sensor-mode 4 --hsv-low 0 120 40 --hsv-high 20 255 254 --max-area 40000`
+- J5 그림: `cad/j5_led_swap.py` (`draw_j5_base`) · `j5_led_tests.py` · `j5_laser_restore.py`. 현재 배선 = `breadboard_j5_laser.png` (= `breadboard_jetson_integrated.png`)
 
 ## 확정 (재론 불요)
-- `AGENTS.md` r0 ~ r2 · trailer · 영어 커밋 · 일정 미정 · JetPack 6.2.3 — 학생 (11-03 · 11-07 · 11-08) / 젯슨 코드 base = aegis 전체 + rlgl 코드만 — 12-01
-- **D3 = smbus2 · `.venv` (`--system-site-packages`) — 학생 12-10 14:41 / 표적기도 젯슨 — 16:10 / 젯슨 쪽 T형 · 리본 사용 (12-09 23:53 대체) — 17:21 / PCA #2 빼고 #1 하나 — 22:27 / 서보 4 개 플러그째 · 전원 J7 하나 — 12-11 02:03 / 레이저 첫 구동 한계 500 ~ 2500 µs — 01:37 / 표적기 ch12 · 13 — 03:26**
-- 측정: 이 리본 세트는 **검은 끝이 젯슨 1 번** (갈색 끝을 1 번에 두면 젯슨 5 V → T형 GND 묶음 → 27 번 = 버스 1 SDA) — 12-10 18:50 · 18:54 · 21:29 · 21:38
-- MG90S 유지 · 젯봇 서보 안 씀 — 12-09 21:59 (12-10 세 채널에서 다시 안 돎) / 안 X (220 + 220) · VOH 2.3 V — 12-09 / 부품 목록은 구현 부품만 — 11-08
+- r3 (표적기 젯슨 ch12 · 13) 12-11 05:07 · r4 (카메라 로그 = 프레임 손실 판정) 12-12 01:50 · r5 (침입 감지 없음, 손 넣기 전 arm OFF / 선 뽑기) 02:31 — 학생
+- 레이저 한계 pan −26..+24° · tilt −20..+7° · 작업 영역 x −200..200 · y 50..250 mm (02:59) · 판 500 × 300 · 레이저 발 (0, 200) mm — 학생 실측 · 승인
+- 레이저 보정 pan 2227.05 µs (펄스↑ 오른쪽) · tilt 1561.29 µs (펄스↑ 아래), 아래 서보 = ch0 pan · 위 = ch1 tilt / 표적기 정렬 맵 `mover/calib.json` · 보이는 상자 q1 80..140 · q2 −105..−15
+- 런은 tmux `rig` (학생 입력, 에이전트 감시) / 응답 한국어 고정 (15:01) / 배선 지시는 그림으로 (16:15) / LED 재런 없이 레이저로 (16:34) — 학생
+- 1638 레이저 런: arm ON / OFF 가 같은 틱, 결정 = 읽기 6000 / 6000, 레이저 점을 공으로 잡지 않음 (학생 눈 확인 16:40)
 
 ## 미결 (결정할 사람)
-- 1 번 r3 문구 — 학생 · 권고: 개정 / 서보 4 개가 9 V 1 A 어댑터 + YwRobot 하나 (전류 미측정, `03`: 4 개면 3 A+) — 학생 · 권고: 떨림 · 멈춤이 보이면 학교 5 V 3 A 강압 모듈
-- 01:22 지지직 소리가 전원을 끈 뒤에도 났는지 · 01:57 잘못 꽂은 핀 — 학생 (기록용) / ±100 µs 에서 ch0 · 1 이 안 보인 이유 · 분할 배선 실패 지점 · 젯봇 서보 원인 — 권고: 안 쓰면 조사 안 함
-- 에이전트 가정 — 학생 확인: 표적기 채널 ±20° 자르기 · `--swing-us` ≤ 1000 · `--cycles` ≤ 20 (12-11) · 안전 임계값 · 칼만 · 검출기 문턱 (12-01 ~ 02) · 팬틸트 치수 · 방전 저항 · VBE 0.6 V (12-01 · 12-09)
-- 규칙 개정 후보 38 건 (31 + 이 회의록 7) 승격 · 시연 중 레이저 ON (권고 OFF) · `course_materials/` 공개 — 학생
+- I2C-7 PM 을 재부팅 뒤에도 `on` (udev 규칙) — 학생 · 권고: udev 규칙
+- 미커밋 다른 세션 파일 사용 여부 — 학생 / 틱 간격 VOID 대응 — 에이전트 계획 → 학생 승인
+- 에이전트 가정 — 학생 확인: OpenCV 2 스레드 · GIL 1 ms (효과 미확정) · r4 1.75 배 · 「높이 20 cm」 = 판 아랫변 기준 · 레이저 ≤ 40 mA · 이전 이월 가정 (표적기 ±20° 등, 12-11 handoff)
+- 서보 4 개를 9 V 1 A + YwRobot 하나로 (전류 미측정) — 학생 · 권고: 떨림 · 멈춤이 보이면 5 V 3 A 강압 모듈
 
 ## 환경 유의
-- **젯슨 헤더 · CSI 는 젯슨 전원을 끄고 꽂음** (켜진 채 꽂음 누적 6 번, 12-02 불꽃). 1 번 옆 2 · 4 번 = 5 V. 버스 1 (27 · 28 번) 에는 젯슨 INA3221 · fusb301 이 있음 → 아무것도 연결 안 함. 버스 7 은 `i2cdetect -y -r 7`
-- PCA9685 #1 = 0x40 · 0x70 (버스 7), ch0 pan · ch1 tilt · ch12 · 13 표적기 · ch15 레이저 전용. 전 채널 일괄 쓰기 금지. 구동 도구는 「Enter」 를 기다리는 동안 펄스를 냄 → 자리를 뜨면 J7 OFF
-- 오린에 `pip install opencv-python` 금지 (§8). IP · 계정은 `.env` 에만. 루트 `tmux-client-*.log` 는 출처 모르는 파일 (`.gitignore` 에 넣음, 커밋 안 함)
+- 젯슨 헤더 · CSI 는 젯슨 전원을 끄고 꽂음. 버스 1 (27 · 28 번) 에는 아무것도 연결 안 함. 버스 7 PCA9685 #1 = 0x40: ch0 pan · ch1 tilt · ch12 · 13 표적기 · ch15 레이저. 전 채널 일괄 쓰기 금지
+- 레이저: arm = J5 YwRobot 버튼. 사람 · 눈높이 조준 금지, 판 뒤 막는 판 유지, 작업 영역에 손 넣기 전 arm OFF. 구동 도구가 펄스를 내는 채로 자리를 뜨면 J7 OFF
+- 오린에 `pip install opencv-python` 금지 (§8). IP · 계정은 `.env` 에만. 루트 `tmux-client-*.log` 는 커밋 안 함
