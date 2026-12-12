@@ -1,0 +1,321 @@
+{
+  "run_id": "2026-12-12-2139-track-ff-pvon-cam",
+  "board": "jetson",
+  "csv": "2026-12-12-2139-track-ff-pvon-cam-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "seq",
+    "dropped",
+    "diameter_px",
+    "hits",
+    "pos_std_mm",
+    "kf_u",
+    "kf_v",
+    "kf_vu",
+    "kf_vv",
+    "spot_u",
+    "spot_v",
+    "spot_detected",
+    "spot_peak",
+    "spot_roi_u",
+    "spot_roi_v",
+    "err_px",
+    "err_mm",
+    "hit",
+    "spot_ms",
+    "spot_roi_r"
+  ],
+  "start_wall": "2026-12-12 21:39:54 +0900",
+  "start_monotonic_s": 173155.271536019,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "89703539aad14d364d5aa3960b3e22e9ea9b8da5",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 21:39:54 RAM 3054/7607MB (lfb 5x4MB) SWAP 0/3804MB (cached 0MB) CPU [20%@883,18%@883,31%@883,18%@883,25%@1728,28%@1728] GR3D_FREQ 0% cpu@51.25C soc2@50.062C soc0@50.062C gpu@51C tj@51.375C soc1@50.843C VDD_IN 7332mW/7332mW VDD_CPU_GPU_CV 1141mW/1141mW VDD_SOC 2759mW/2759mW",
+  "settings": {
+    "tool": "tools/track_run.py",
+    "track": {
+      "mode": "ff",
+      "feedback": false,
+      "latency_ms": 60.0,
+      "control_hz": 100.0,
+      "servo_write_hz": 50.0,
+      "max_speed_deg_s": 20.0,
+      "max_acc_deg_s2": 200.0,
+      "kp": 4.0,
+      "ki": 2.0,
+      "kfb": 0.3,
+      "i_max_deg": 4.0,
+      "spot_max_age_s": 0.1,
+      "spot_roi_px": 80,
+      "mask_spot": true,
+      "learned_max_residual_ball": 0.5,
+      "learned_max_z": 6.0
+    },
+    "beam": "off",
+    "fake": false,
+    "seconds": 30.0,
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=2 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "flip": 2,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 96,
+        "settle_s": 1.5522011540015228,
+        "rg_first": 1.641436240903476,
+        "bg_first": 0.7138181300141876,
+        "rg_at_lock": 1.11743042956033,
+        "bg_at_lock": 1.0138301888896788,
+        "change_at_lock": 0.01809550941972478
+      }
+    },
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    },
+    "kalman": {
+      "jerk_psd": 10000000000.0,
+      "meas_var": 2.0,
+      "init_vel_std": 500.0,
+      "init_acc_std": 5000.0,
+      "gate_chi2": 13.8155,
+      "max_coast_s": 0.25
+    },
+    "safety": {
+      "pan_deg": [
+        -24.0,
+        26.0
+      ],
+      "tilt_deg": [
+        -20.0,
+        7.0
+      ],
+      "work_area_mm": [
+        [
+          -200.0,
+          50.0
+        ],
+        [
+          200.0,
+          50.0
+        ],
+        [
+          200.0,
+          250.0
+        ],
+        [
+          -200.0,
+          250.0
+        ]
+      ],
+      "confirm_frames": 5,
+      "pos_std_max_mm": 10.0,
+      "occlusion_timeout_s": 0.2,
+      "watchdog_s": 0.05
+    },
+    "calib": {
+      "pan": {
+        "us_ref": 2227.05,
+        "deg_ref": 0.0,
+        "us_per_deg": -11.11111111111111
+      },
+      "tilt": {
+        "us_ref": 1561.29,
+        "deg_ref": 0.0,
+        "us_per_deg": 11.11111111111111
+      }
+    },
+    "aim_map_meta": {
+      "run_id": "2026-12-12-2050-aimcal-r",
+      "created": "2026-12-12 20:51",
+      "fake": false,
+      "laser_calib": {
+        "pan": {
+          "us_ref": 2227.05,
+          "deg_ref": 0.0,
+          "us_per_deg": -11.11111111111111
+        },
+        "tilt": {
+          "us_ref": 1561.29,
+          "deg_ref": 0.0,
+          "us_per_deg": 11.11111111111111
+        }
+      },
+      "camera": {
+        "width": 1280,
+        "height": 720,
+        "sensor_mode": 4,
+        "flip": 2
+      },
+      "plane": "board (spots on the ball dropped)",
+      "fit_n": 24,
+      "fit_rms_deg": 0.46229438570707265,
+      "fit_max_deg": 0.7639790133749403,
+      "fit_rms_px": 11.072369826198791,
+      "fit_max_px": 17.691919248321316,
+      "check_n": 4,
+      "check_rms_deg": 0.9757893832857877,
+      "check_max_deg": 1.2746085004194547,
+      "check_rms_px": 22.718823879426147,
+      "check_max_px": 29.166667618075433
+    },
+    "model_meta": null,
+    "preview": {
+      "port": 8090,
+      "url": "http://localhost:8090",
+      "fps": 10.0,
+      "gain": 4.0,
+      "width": 960,
+      "bind": "127.0.0.1"
+    },
+    "servo_start": {
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "adopted": {},
+      "others_pulsing": [
+        12,
+        13
+      ]
+    },
+    "limits": {
+      "pan": [
+        -24.0,
+        26.0
+      ],
+      "tilt": [
+        -20.0,
+        7.0
+      ],
+      "pan_full": [
+        -24.0,
+        26.0
+      ],
+      "tilt_full": [
+        -20.0,
+        7.0
+      ],
+      "track_max_speed_deg_s": 20.0,
+      "track_max_acc_deg_s2": 200.0
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-12 21:40:28 +0900",
+  "end_monotonic_s": 173189.502143079,
+  "rows_written": 1802,
+  "rows_dropped": 0,
+  "summary": {
+    "stop": "time",
+    "frames": 1802,
+    "detected": 1802,
+    "spot_frames_on": 0,
+    "spots": 0,
+    "err_pairs": 0,
+    "laser_on_ball_frames": 0,
+    "spot_missed_on_ball": 0,
+    "err_rms_px": null,
+    "err_max_px": null,
+    "err_rms_mm": null,
+    "hit_rate": null,
+    "proc_ms_mean": 6.8005843052305135,
+    "proc_ms_max": 23.97960700909607,
+    "spot_ms_mean": null,
+    "control_ticks": 2997,
+    "control_on_ticks": 0,
+    "control_dt_max_ms": 17.97,
+    "readback_disagreements": 0,
+    "watchdog_trips": 0,
+    "watchdog_errors": [],
+    "control_error": null,
+    "tracker": {
+      "steps": 1802,
+      "accepted": 1802,
+      "rejected": 0,
+      "missing": 0,
+      "tracks_started": 1,
+      "tracks_lost": 0
+    },
+    "servo_writes": 1368,
+    "servo_clipped_ticks": 0,
+    "t0_monotonic_s": 173159.312859722,
+    "exit": "normal",
+    "learned_used": 0,
+    "learned_fallbacks": 0,
+    "preview": {
+      "port": 8090,
+      "url": "http://localhost:8090",
+      "fps": 10.0,
+      "gain": 4.0,
+      "width": 960,
+      "bind": "127.0.0.1",
+      "offered": 1802,
+      "encoded": 252,
+      "clients": 1,
+      "encode_ms_mean": 18.598696076849823,
+      "encode_ms_max": 33.320485992589965
+    },
+    "errors": [],
+    "servo_close": {
+      "released": [
+        0,
+        1
+      ],
+      "asleep": false,
+      "others_pulsing": [
+        12,
+        13
+      ],
+      "errors": []
+    },
+    "ch15_at_exit": "OFF",
+    "servo_at_exit": {
+      "0": "OFF",
+      "1": "OFF"
+    },
+    "off_events": {},
+    "blocked_ticks": {
+      "disarmed": 2997,
+      "tracking_unstable": 6,
+      "occluded": 7
+    },
+    "switch_readback_mismatches": 0
+  }
+}
