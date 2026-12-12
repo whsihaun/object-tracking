@@ -1,0 +1,829 @@
+{
+  "run_id": "2026-12-12-1752-aimcal-ctrl",
+  "board": "jetson",
+  "csv": "2026-12-12-1752-aimcal-ctrl-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "target_u",
+    "target_v",
+    "src",
+    "h_ms",
+    "res_u",
+    "res_v",
+    "des_pan_deg",
+    "des_tilt_deg",
+    "cmd_pan_us",
+    "cmd_tilt_us",
+    "clipped",
+    "wrote",
+    "fb_e_pan",
+    "fb_e_tilt",
+    "i_pan",
+    "i_tilt",
+    "armed",
+    "aim_x_mm",
+    "aim_y_mm",
+    "hits",
+    "pos_std_mm",
+    "det_age_ms",
+    "decision_on",
+    "reasons",
+    "ch15_on",
+    "latched",
+    "phase"
+  ],
+  "start_wall": "2026-12-12 17:52:54 +0900",
+  "start_monotonic_s": 159535.595223017,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "6b93da5cd3314625bd63d6a70f50eeb15107307e",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 17:52:54 RAM 2801/7607MB (lfb 6x4MB) SWAP 0/3804MB (cached 0MB) CPU [17%@1728,12%@729,18%@729,37%@729,12%@1728,10%@1728] GR3D_FREQ 0% cpu@50.187C soc2@49C soc0@49.031C gpu@50.218C tj@50.218C soc1@49.625C VDD_IN 7214mW/7214mW VDD_CPU_GPU_CV 1062mW/1062mW VDD_SOC 2715mW/2715mW",
+  "settings": {
+    "tool": "tools/aim_calib.py",
+    "points": [
+      [
+        -13.0,
+        -19.0
+      ],
+      [
+        -1.0,
+        -19.0
+      ],
+      [
+        11.0,
+        -19.0
+      ],
+      [
+        23.0,
+        -19.0
+      ],
+      [
+        23.0,
+        -12.75
+      ],
+      [
+        11.0,
+        -12.75
+      ],
+      [
+        -1.0,
+        -12.75
+      ],
+      [
+        -13.0,
+        -12.75
+      ],
+      [
+        -25.0,
+        -12.75
+      ],
+      [
+        -25.0,
+        -6.5
+      ],
+      [
+        -13.0,
+        -6.5
+      ],
+      [
+        -1.0,
+        -6.5
+      ],
+      [
+        11.0,
+        -6.5
+      ],
+      [
+        23.0,
+        -6.5
+      ],
+      [
+        23.0,
+        -0.25
+      ],
+      [
+        11.0,
+        -0.25
+      ],
+      [
+        -1.0,
+        -0.25
+      ],
+      [
+        -13.0,
+        -0.25
+      ],
+      [
+        -25.0,
+        -0.25
+      ],
+      [
+        -25.0,
+        6.0
+      ],
+      [
+        -13.0,
+        6.0
+      ],
+      [
+        -1.0,
+        6.0
+      ],
+      [
+        11.0,
+        6.0
+      ],
+      [
+        23.0,
+        6.0
+      ],
+      [
+        -9.879999999999999,
+        -11.625
+      ],
+      [
+        9.32,
+        -10.125
+      ],
+      [
+        -6.04,
+        -0.625
+      ],
+      [
+        6.92,
+        -1.625
+      ]
+    ],
+    "kinds": [
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "grid",
+      "check",
+      "check",
+      "check",
+      "check"
+    ],
+    "settle_s": 0.4,
+    "hold_s": 0.5,
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=0 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 79,
+        "settle_s": 1.2811296430008952,
+        "rg_first": 1.64460256497379,
+        "bg_first": 0.7142691996153867,
+        "rg_at_lock": 1.1185138818601605,
+        "bg_at_lock": 1.0133612773035985,
+        "change_at_lock": 0.01973296560161067
+      }
+    },
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    },
+    "calib": {
+      "pan": {
+        "us_ref": 2227.05,
+        "deg_ref": 0.0,
+        "us_per_deg": 11.11111111111111
+      },
+      "tilt": {
+        "us_ref": 1561.29,
+        "deg_ref": 0.0,
+        "us_per_deg": -11.11111111111111
+      }
+    },
+    "fake": false,
+    "seconds": 180.0
+  },
+  "status": "closed",
+  "end_wall": "2026-12-12 17:54:02 +0900",
+  "end_monotonic_s": 159603.280674315,
+  "rows_written": 6550,
+  "rows_dropped": 0,
+  "summary": {
+    "stop": "policy done",
+    "frames": 892,
+    "detected": 892,
+    "spot_frames_on": 886,
+    "spots": 874,
+    "err_pairs": 874,
+    "laser_on_ball_frames": 886,
+    "spot_missed_on_ball": 12,
+    "err_rms_px": 570.2670620869851,
+    "err_max_px": 1209.5267279356683,
+    "err_rms_mm": 120.48778667946125,
+    "hit_rate": 0.014874141876430207,
+    "proc_ms_mean": 73.22728017610268,
+    "proc_ms_max": 107.14210898731835,
+    "spot_ms_mean": 68.08575453041185,
+    "control_ticks": 6550,
+    "control_on_ticks": 6540,
+    "control_dt_max_ms": 21.35,
+    "readback_disagreements": 0,
+    "watchdog_trips": 0,
+    "watchdog_errors": [],
+    "control_error": null,
+    "tracker": {
+      "steps": 892,
+      "accepted": 892,
+      "rejected": 0,
+      "missing": 0,
+      "tracks_started": 1,
+      "tracks_lost": 0
+    },
+    "servo_writes": 3054,
+    "servo_clipped_ticks": 0,
+    "t0_monotonic_s": 159537.619105667,
+    "exit": "normal",
+    "errors": [],
+    "servo_close": {
+      "released": [
+        0,
+        1
+      ],
+      "asleep": false,
+      "others_pulsing": [
+        12,
+        13
+      ],
+      "errors": []
+    },
+    "ch15_at_exit": "OFF",
+    "servo_at_exit": {
+      "0": "OFF",
+      "1": "OFF"
+    },
+    "pairs": [
+      {
+        "pan": -12.896100000000038,
+        "tilt": -18.91350000000001,
+        "pan_requested": -13.0,
+        "tilt_requested": -19.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          901.3497352162401,
+          181.5125964158256
+        ],
+        "uv_sd": [
+          24.552477896343724,
+          51.56506680848657
+        ]
+      },
+      {
+        "pan": -1.037700000000018,
+        "tilt": -18.91350000000001,
+        "pan_requested": -1.0,
+        "tilt_requested": -19.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 7,
+        "uv": [
+          877.6482213738145,
+          157.11263704806345
+        ],
+        "uv_sd": [
+          87.23391937276564,
+          65.55552936021404
+        ]
+      },
+      {
+        "pan": 10.820699999999961,
+        "tilt": -18.91350000000001,
+        "pan_requested": 11.0,
+        "tilt_requested": -19.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          857.6541924576811,
+          141.66789545321967
+        ],
+        "uv_sd": [
+          50.81650764143034,
+          69.26801057383597
+        ]
+      },
+      {
+        "pan": 23.11829999999999,
+        "tilt": -18.91350000000001,
+        "pan_requested": 23.0,
+        "tilt_requested": -19.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 9,
+        "uv": [
+          905.0302327241577,
+          217.67198610213316
+        ],
+        "uv_sd": [
+          25.560144666003747,
+          55.945095837875314
+        ]
+      },
+      {
+        "pan": 23.11829999999999,
+        "tilt": -12.764699999999994,
+        "pan_requested": 23.0,
+        "tilt_requested": -12.75,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 9,
+        "uv": [
+          852.7915674603175,
+          130.11269841269842
+        ],
+        "uv_sd": [
+          276.1425470254393,
+          53.9753180819625
+        ]
+      },
+      {
+        "pan": 10.820699999999961,
+        "tilt": -12.764699999999994,
+        "pan_requested": 11.0,
+        "tilt_requested": -12.75,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          852.7135645834887,
+          155.46154174596205
+        ],
+        "uv_sd": [
+          285.91490293191066,
+          164.26300571624722
+        ]
+      },
+      {
+        "pan": -1.037700000000018,
+        "tilt": -12.764699999999994,
+        "pan_requested": -1.0,
+        "tilt_requested": -12.75,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          904.6929785107446,
+          217.80373563218393
+        ],
+        "uv_sd": [
+          332.3935621037446,
+          106.24626188521692
+        ]
+      },
+      {
+        "pan": -12.896100000000038,
+        "tilt": -12.764699999999994,
+        "pan_requested": -13.0,
+        "tilt_requested": -12.75,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          878.6599003106263,
+          217.92598116169546
+        ],
+        "uv_sd": [
+          380.8711264543568,
+          148.1769665958505
+        ]
+      },
+      {
+        "pan": -25.193700000000028,
+        "tilt": -12.764699999999994,
+        "pan_requested": -25.0,
+        "tilt_requested": -12.75,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 9,
+        "uv": [
+          905.1693358906737,
+          217.99974927421482
+        ],
+        "uv_sd": [
+          17.574752350464465,
+          45.38693854637885
+        ]
+      },
+      {
+        "pan": -25.193700000000028,
+        "tilt": -6.615899999999999,
+        "pan_requested": -25.0,
+        "tilt_requested": -6.5,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 9,
+        "uv": [
+          904.6879514265078,
+          217.6294014084507
+        ],
+        "uv_sd": [
+          55.00169079314366,
+          79.12794301849138
+        ]
+      },
+      {
+        "pan": -12.896100000000038,
+        "tilt": -6.615899999999999,
+        "pan_requested": -13.0,
+        "tilt_requested": -6.5,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          908.6241036955323,
+          254.5282516591054
+        ],
+        "uv_sd": [
+          292.88997997141803,
+          64.70274935990184
+        ]
+      },
+      {
+        "pan": -1.037700000000018,
+        "tilt": -6.615899999999999,
+        "pan_requested": -1.0,
+        "tilt_requested": -6.5,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          879.5469834433203,
+          130.47425066819397
+        ],
+        "uv_sd": [
+          304.387098903457,
+          64.17016691168526
+        ]
+      },
+      {
+        "pan": 10.820699999999961,
+        "tilt": -6.615899999999999,
+        "pan_requested": 11.0,
+        "tilt_requested": -6.5,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          901.4412522113794,
+          218.0271819316763
+        ],
+        "uv_sd": [
+          265.5232822009005,
+          105.33053795637548
+        ]
+      },
+      {
+        "pan": 23.11829999999999,
+        "tilt": -6.615899999999999,
+        "pan_requested": 23.0,
+        "tilt_requested": -6.5,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          878.2538551401869,
+          158.7567268796206
+        ],
+        "uv_sd": [
+          128.18185458873887,
+          185.45071002652398
+        ]
+      },
+      {
+        "pan": 23.11829999999999,
+        "tilt": -0.4671000000000049,
+        "pan_requested": 23.0,
+        "tilt_requested": -0.25,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          908.7673469387755,
+          129.56173452499172
+        ],
+        "uv_sd": [
+          180.2807522468283,
+          84.14412870650656
+        ]
+      },
+      {
+        "pan": 10.820699999999961,
+        "tilt": -0.4671000000000049,
+        "pan_requested": 11.0,
+        "tilt_requested": -0.25,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          908.6970566794241,
+          182.52118644067798
+        ],
+        "uv_sd": [
+          167.7844530855446,
+          54.967292022575016
+        ]
+      },
+      {
+        "pan": -1.037700000000018,
+        "tilt": -0.4671000000000049,
+        "pan_requested": -1.0,
+        "tilt_requested": -0.25,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          854.45581300813,
+          254.48268681094322
+        ],
+        "uv_sd": [
+          361.48184738142015,
+          98.07444070264856
+        ]
+      },
+      {
+        "pan": -12.896100000000038,
+        "tilt": -0.4671000000000049,
+        "pan_requested": -13.0,
+        "tilt_requested": -0.25,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          368.40667116723444,
+          718.2266207497221
+        ],
+        "uv_sd": [
+          0.0753866812069369,
+          0.03152919197637732
+        ]
+      },
+      {
+        "pan": -25.193700000000028,
+        "tilt": -0.4671000000000049,
+        "pan_requested": -25.0,
+        "tilt_requested": -0.25,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          60.55618977760284,
+          717.0087632986902
+        ],
+        "uv_sd": [
+          0.13923647270875564,
+          0.15170467559803807
+        ]
+      },
+      {
+        "pan": -25.193700000000028,
+        "tilt": 6.1209,
+        "pan_requested": -25.0,
+        "tilt_requested": 6.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          58.76266970266312,
+          550.829856674773
+        ],
+        "uv_sd": [
+          0.10040396973205325,
+          0.12639925851257117
+        ]
+      },
+      {
+        "pan": -12.896100000000038,
+        "tilt": 6.1209,
+        "pan_requested": -13.0,
+        "tilt_requested": 6.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          367.4514149728758,
+          569.0480239807104
+        ],
+        "uv_sd": [
+          0.0775415928711502,
+          0.10556447915768026
+        ]
+      },
+      {
+        "pan": -1.037700000000018,
+        "tilt": 6.1209,
+        "pan_requested": -1.0,
+        "tilt_requested": 6.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          649.6297898809919,
+          580.5415201747298
+        ],
+        "uv_sd": [
+          0.11075310749523073,
+          0.13406795529095758
+        ]
+      },
+      {
+        "pan": 10.820699999999961,
+        "tilt": 6.1209,
+        "pan_requested": 11.0,
+        "tilt_requested": 6.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          927.0283312119739,
+          590.448254385203
+        ],
+        "uv_sd": [
+          0.07567418972559231,
+          0.07615433707241992
+        ]
+      },
+      {
+        "pan": 23.11829999999999,
+        "tilt": 6.1209,
+        "pan_requested": 23.0,
+        "tilt_requested": 6.0,
+        "kind": "grid",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          1242.7760075594438,
+          598.9958647415249
+        ],
+        "uv_sd": [
+          0.08051830563360407,
+          0.13828153634664161
+        ]
+      },
+      {
+        "pan": -9.82170000000001,
+        "tilt": -11.447100000000006,
+        "pan_requested": -9.879999999999999,
+        "tilt_requested": -11.625,
+        "kind": "check",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          853.2212395504623,
+          192.98949303913844
+        ],
+        "uv_sd": [
+          215.11137186267143,
+          156.44939047788782
+        ]
+      },
+      {
+        "pan": 9.503099999999973,
+        "tilt": -10.129499999999997,
+        "pan_requested": 9.32,
+        "tilt_requested": -10.125,
+        "kind": "check",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          908.5513202302958,
+          254.47359539408376
+        ],
+        "uv_sd": [
+          266.5757557918651,
+          146.36056482819535
+        ]
+      },
+      {
+        "pan": -5.868900000000004,
+        "tilt": -0.4671000000000049,
+        "pan_requested": -6.04,
+        "tilt_requested": -0.625,
+        "kind": "check",
+        "n_spots": 8,
+        "gate_on_frames": 8,
+        "uv": [
+          853.8104005598507,
+          133.3708011197014
+        ],
+        "uv_sd": [
+          104.25697329392786,
+          99.10644924929146
+        ]
+      },
+      {
+        "pan": 6.867899999999995,
+        "tilt": -1.7846999999999935,
+        "pan_requested": 6.92,
+        "tilt_requested": -1.625,
+        "kind": "check",
+        "n_spots": 8,
+        "gate_on_frames": 9,
+        "uv": [
+          908.6453510436432,
+          240.6474449132677
+        ],
+        "uv_sd": [
+          21.493599678973677,
+          42.692155275600335
+        ]
+      }
+    ],
+    "aim_map": {
+      "path": "/home/sihaun-jetson/object-tracking/hw/aim_map.json",
+      "run_id": "2026-12-12-1752-aimcal",
+      "created": "2026-12-12 17:54",
+      "fake": false,
+      "laser_calib": {
+        "pan": {
+          "us_ref": 2227.05,
+          "deg_ref": 0.0,
+          "us_per_deg": 11.11111111111111
+        },
+        "tilt": {
+          "us_ref": 1561.29,
+          "deg_ref": 0.0,
+          "us_per_deg": -11.11111111111111
+        }
+      },
+      "camera": {
+        "width": 1280,
+        "height": 720,
+        "sensor_mode": 4
+      },
+      "plane": "board (spots on the ball dropped)",
+      "fit_n": 24,
+      "fit_rms_deg": 12.739271839497553,
+      "fit_max_deg": 28.878104954376102,
+      "fit_rms_px": 162.35777992626646,
+      "fit_max_px": 371.84177857235744,
+      "check_n": 4,
+      "check_rms_deg": 18.22966986117506,
+      "check_max_deg": 23.739628454906207,
+      "check_rms_px": 165.11861140550505,
+      "check_max_px": 305.6593707289107
+    }
+  }
+}
