@@ -7,6 +7,11 @@ Run from the repository root (it imports src/). Do NOT run on the Jetson (CPU lo
 inference, src/track/predictor.GRUModel). Split is by run file (--val-runs names, else every 5th file), so
 neighbouring frames of one run never sit on both sides. After export the numpy inference is compared with
 torch on the validation batch; a difference > 1e-4 fails the export (exit 1).
+
+--device auto (default) trains on the GPU when torch sees one (a CUDA build of torch), else on the CPU.
+The best epoch's model is moved to the CPU for the validation RMS, the export and the numpy check, so the
+exported weights and the check do not depend on the device. The device used and the training time go
+into the model's meta.
 """
 
 from __future__ import annotations
@@ -64,7 +69,15 @@ def main(argv=None) -> int:
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="models/pred.npz")
+    ap.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
+                    help="auto: cuda if torch.cuda.is_available(), else cpu")
     a = ap.parse_args(argv)
+    if a.device == "cuda" and not torch.cuda.is_available():
+        print("--device cuda: torch sees no GPU (a CPU build of torch, or no driver in WSL: check nvidia-smi)")
+        return 1
+    dev = torch.device("cuda" if a.device == "cuda" or (a.device == "auto" and torch.cuda.is_available()) else "cpu")
+    dev_name = torch.cuda.get_device_name(dev) if dev.type == "cuda" else "cpu"
+    print(f"device: {dev} ({dev_name}), torch {torch.__version__}")
     torch.manual_seed(a.seed)
     paths = DS.find_logs(a.logs)
     if len(paths) < 2:
@@ -85,27 +98,33 @@ def main(argv=None) -> int:
     h_mean, h_std = float(H[tr].mean()), float(max(H[tr].std(), 1e-3))
     y_std = np.maximum(Y[tr].std(0), 1e-4)
     t = lambda z: torch.tensor(z, dtype=torch.float32)
-    Xn, Hn, Yn = t((X - x_mean) / x_std), t((H - h_mean) / h_std), t(Y / y_std)
-    model = ResidualGRU(hidden=a.hidden)
+    Xn, Hn, Yn = t((X - x_mean) / x_std), t((H - h_mean) / h_std), t(Y / y_std)      # CPU copies
+    Xd, Hd, Yd = Xn.to(dev), Hn.to(dev), Yn.to(dev)          # training copies (the same tensors on the CPU)
+    model = ResidualGRU(hidden=a.hidden).to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=a.lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
     tri, vai = np.where(tr)[0], np.where(va)[0]
+    vai_d = torch.as_tensor(vai, device=dev)
     best, best_state = float("inf"), None
+    t_start = time.time()
     for ep in range(a.epochs):
         model.train()
-        perm = np.random.default_rng(a.seed + ep).permutation(tri)
+        perm = torch.as_tensor(np.random.default_rng(a.seed + ep).permutation(tri), device=dev)
         for i in range(0, len(perm), a.batch):
             b = perm[i:i + a.batch]
-            loss = nn.functional.mse_loss(model(Xn[b], Hn[b]), Yn[b])
+            loss = nn.functional.mse_loss(model(Xd[b], Hd[b]), Yd[b])
             opt.zero_grad(); loss.backward(); opt.step()
         sched.step()
         model.eval()
         with torch.no_grad():
-            vl = nn.functional.mse_loss(model(Xn[vai], Hn[vai]), Yn[vai]).item()
+            vl = nn.functional.mse_loss(model(Xd[vai_d], Hd[vai_d]), Yd[vai_d]).item()
         if vl < best:
-            best, best_state = vl, {k: v.clone() for k, v in model.state_dict().items()}
+            best, best_state = vl, {k: v.detach().to("cpu").clone() for k, v in model.state_dict().items()}
         if ep % 10 == 0 or ep == a.epochs - 1:
-            print(f"epoch {ep:3d}  train {loss.item():.4f}  val {vl:.4f}")
+            print(f"epoch {ep:3d}  train {loss.item():.4f}  val {vl:.4f}  ({time.time() - t_start:.0f} s)")
+    train_s = time.time() - t_start
+    print(f"trained {a.epochs} epochs in {train_s:.0f} s on {dev}")
+    model = model.to("cpu")                                   # validation RMS, export and check on the CPU
     model.load_state_dict(best_state)
     model.eval()
     with torch.no_grad():
@@ -124,7 +143,8 @@ def main(argv=None) -> int:
     meta = {"window": a.window, "h_min_s": a.h_min, "h_max_s": a.h_max, "hidden": a.hidden, "features": list(FEATURES),
             "train_runs": [str(paths[i]) for i in tr_runs], "val_runs": [str(paths[i]) for i in va_runs],
             "n_train": int(tr.sum()), "n_val": int(va.sum()), "val_rms_px": {"hold": none_rms, "ca": ca_rms, "learned": le_rms},
-            "created": time.strftime("%Y-%m-%d %H:%M"), "seed": a.seed, "epochs": a.epochs, "torch": torch.__version__}
+            "created": time.strftime("%Y-%m-%d %H:%M"), "seed": a.seed, "epochs": a.epochs, "torch": torch.__version__,
+            "device": str(dev), "device_name": dev_name, "train_s": round(train_s, 1)}
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(out, meta=np.array(json.dumps(meta)), **arrays)

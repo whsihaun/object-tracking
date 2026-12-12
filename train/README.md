@@ -6,8 +6,13 @@
 ```bash
 git clone <저장소> && cd object-tracking          # src/ 를 import 하므로 저장소 루트에서 실행
 python3 -m venv .venv-train && . .venv-train/bin/activate
-pip install numpy torch --index-url https://download.pytorch.org/whl/cpu   # GPU 면 cu 인덱스
+nvidia-smi                                                                  # GPU: 우상단 CUDA Version 확인
+pip install numpy torch --index-url https://download.pytorch.org/whl/cu124 # GPU (CUDA ≥ 12.4). GPU 없으면 .../whl/cpu
+python -c "import torch; print(torch.cuda.is_available())"                 # GPU 면 True 여야 함
 ```
+`--device auto` (기본) 는 torch 가 GPU 를 보면 GPU 로 학습함. `--device cuda` 는 GPU 가 안 보이면 exit 1.
+학습이 끝나면 모델을 CPU 로 옮겨 val RMS · 내보내기 · numpy 대조를 하므로 결과 파일은 장치와 무관함.
+쓴 장치 · 학습 시간은 모델 meta (`device`, `device_name`, `train_s`) 에 남음.
 
 ## 데이터
 젯슨 카메라 로그 (`frame_ts, u_px, v_px, detected, diameter_px` 가 있는 CSV) 를 `data/` 에 복사:
