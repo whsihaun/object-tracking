@@ -85,7 +85,14 @@ def positive_controls():
     return caught
 
 
-def draw(lay, n_holes):
+W15_ROUTE = {"via": [(0.5, -22.6), (0.5, -15.4)], "tags": (0.45,)}     # x relative to J5's column a
+STUBS = (("W8", "purple", "J5:j19", "W8 → J11 ch15 PWM 핀 (그대로)", -19),
+         ("W6", "green", "J5:j23", "W6 → T형 31 번 (arm 감지, 그대로)", -23),
+         ("W7", "black", "J5:R-24", "W7 → T형 30 번 GND (그대로)", -24.9))
+
+
+def draw_j5_base(lay, title, sub, j5_wires=("W1", "W2", "W3", "W4", "W5", "W15"), routes=None, stubs=STUBS):
+    """J5 with its parts, the J10 YwRobot, the wires inside J5 and stubs of the wires that leave it."""
     boards = cb.boards_of(lay)
     uf = cb.build(lay)[0]
     b5 = boards["J5"]
@@ -94,9 +101,7 @@ def draw(lay, n_holes):
     cb.POS.clear()
     cb.DRAWN.clear()
     cb.LENGTHS.clear()
-    cb.heading(ax, x5 - 12.0, 7.6, "J5 확대 — 레이저 대신 LED 시험 배선 (빨강 LED + 220 Ω)",
-               f"breadboard_jetson_integrated.png 의 J5 에서 레이저 두 선만 빼고 LED · R6 · W15 를 더함 · "
-               f"배선 검사 통과: 꽂는 구멍 {n_holes} 개 · LED 두 줄에 다른 부품 없음 · YwRobot 밑 없음")
+    cb.heading(ax, x5 - 12.0, 7.6, title, sub)
     palette = [("J5.B5V", "#d62828"), ("J5.T3V3", "#f08c00"), ("J5.TGND", "#555555"), ("J4.p31", "#2b9348"),
                ("R5a.b", "#95d5b2"), ("Q1.B", "#c77dff"), ("Q1.C", "#7b2cbf"), ("R1a.b", "#dcc6f5"),
                ("R1b.b", "#9d4edd"), ("R3a.b", "#ffd6a5"), ("R6.b", "#ffd43b")]
@@ -125,17 +130,23 @@ def draw(lay, n_holes):
              to=(x5 + 1.3, -22.9))
     cb.draw_yw(ax, "J10", lay["yw"]["J10"], b5)
     cb.label(ax, x5 + 5.6, 2.1, "J10 점퍼: 왼쪽 5V · 오른쪽 3.3V · 버튼 = arm", fs=6.4, ha="center")
-    sub = dict(lay, wires=[w for w in lay["wires"] if w[0] in ("W1", "W2", "W3", "W4", "W5", "W15")])
-    cb.place_wires(ax, sub, boards, {"W1": dict(tags=(0.5,)), "W2": dict(tags=(0.5,)), "W3": dict(tags=(0.5,)),
-                                     "W4": dict(tags=(0.5,)), "W5": dict(tags=(0.5,)),
-                                     "W15": dict(via=[(x5 + 0.5, -22.6), (x5 + 0.5, -15.4)], tags=(0.45,))})
-    # stubs of the wires that leave J5 (unchanged)
-    for tag, col, hole, text, y in (("W8", "purple", "J5:j19", "W8 → J11 ch15 PWM 핀 (그대로)", -19),
-                                    ("W6", "green", "J5:j23", "W6 → T형 31 번 (arm 감지, 그대로)", -23),
-                                    ("W7", "black", "J5:R-24", "W7 → T형 30 번 GND (그대로)", -24.9)):
+    r = {"W1": dict(tags=(0.5,)), "W2": dict(tags=(0.5,)), "W3": dict(tags=(0.5,)), "W4": dict(tags=(0.5,)),
+         "W5": dict(tags=(0.5,)),
+         "W15": dict(via=[(x5 + x, y) for x, y in W15_ROUTE["via"]], tags=W15_ROUTE["tags"])}
+    r.update(routes or {})
+    cb.place_wires(ax, dict(lay, wires=[w for w in lay["wires"] if w[0] in j5_wires]), boards, r)
+    for tag, col, hole, text, y in stubs:                    # wires that leave J5
         p = cb.hole_xy(boards, hole)
         cb.draw_wire(ax, [p, (x5 + 18.2, y)], col, tag, ends=("pin", "none"), lw=3.2, tags_at=(0.55,))
         cb.T(ax, x5 + 18.6, y, text, fs=6.4, va="center")
+    return fig, ax, boards, x5
+
+
+def draw(lay, n_holes):
+    fig, ax, boards, x5 = draw_j5_base(
+        lay, "J5 확대 — 레이저 대신 LED 시험 배선 (빨강 LED + 220 Ω)",
+        f"breadboard_jetson_integrated.png 의 J5 에서 레이저 두 선만 빼고 LED · R6 · W15 를 더함 · "
+        f"배선 검사 통과: 꽂는 구멍 {n_holes} 개 · LED 두 줄에 다른 부품 없음 · YwRobot 밑 없음")
     # instructions
     tx = x5 + 27.0
     cb.text_block(ax, tx, 3.6, "바꾸는 순서 (arm OFF 에서)", [
