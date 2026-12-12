@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Optional
 
@@ -29,13 +30,14 @@ from src.track import spot as SP
 from src.track.controller import SpotObs
 
 FIRST_FRAME_TIMEOUT_S = 5.0
+SPOT_ROI_MAX_FACTOR = 4          # the widened spot ROI radius stays <= this x spot_roi_px (time per frame)
 STALL_TIMEOUT_S = 1.0
 WATCHDOG_POLL_S = 0.005
 from src.track.config import KALMAN_PX as KALMAN  # noqa: E402
 
 CAM_FIELDS = ("seq", "dropped", "diameter_px", "hits", "pos_std_mm", "kf_u", "kf_v", "kf_vu", "kf_vv",
               "spot_u", "spot_v", "spot_detected", "spot_peak", "spot_roi_u", "spot_roi_v", "err_px", "err_mm",
-              "hit", "spot_ms")
+              "hit", "spot_ms", "spot_roi_r")
 CTRL_FIELDS = ("target_u", "target_v", "src", "h_ms", "res_u", "res_v", "des_pan_deg", "des_tilt_deg",
                "cmd_pan_us", "cmd_tilt_us", "clipped", "wrote", "fb_e_pan", "fb_e_tilt", "i_pan", "i_tilt",
                "armed", "aim_x_mm", "aim_y_mm", "hits", "pos_std_mm", "det_age_ms", "decision_on", "reasons",
@@ -71,12 +73,17 @@ class Runner:
     def __init__(self, *, cam: C.Camera, det_cfg: D.TargetConfig, gate: S.LaserGate, switch, arm, commander,
                  policy: Policy, predictor, cam_log, ctrl_log, beam: bool, control_hz: float = 100.0,
                  spot_cfg: SP.SpotConfig = SP.SpotConfig(), spot_roi_px: int = 80, aim_map=None,
-                 mask_spot: bool = True, on_change=print) -> None:
+                 mask_spot: bool = True, on_change=print, spot_lag_s: float = 0.0) -> None:
         self.cam, self.det_cfg, self.gate, self.switch, self.arm = cam, det_cfg, gate, switch, arm
         self.cmdr, self.policy, self.pred = commander, policy, predictor
         self.cam_log, self.ctrl_log, self.beam = cam_log, ctrl_log, beam
         self.period = 1.0 / control_hz
         self.spot_cfg, self.spot_roi_px, self.aim, self.mask_spot = spot_cfg, spot_roi_px, aim_map, mask_spot
+        # A frame shows the spot where the command of about spot_lag_s earlier sent the servos (the L of
+        # docs/design/07 section 4: camera + servo delay). The ROI covers that command and the current one.
+        self.spot_lag_s = spot_lag_s
+        self._cmd_hist: deque = deque(maxlen=max(10, int(4.0 * control_hz)))   # (t, pan, tilt), 4 s
+        self._hist_lock = threading.Lock()
         self.on_change = on_change
         self.tracker = K.TargetTracker(KALMAN)
         self.gtrack = GateTrack()
@@ -89,7 +96,8 @@ class Runner:
         self.disagreements = 0
         self.on_ticks = 0
         self.error: Optional[BaseException] = None
-        self.stats = {"frames": 0, "detected": 0, "spots": 0, "spot_frames_on": 0, "err_px": [], "err_mm": [],
+        self.stats = {"frames": 0, "detected": 0, "spots": 0, "spot_frames_on": 0, "on_ball_frames": 0,
+                      "err_px": [], "err_mm": [],
                       "hits": 0, "proc_ms": [], "spot_ms": []}
         self._last_on = None
         self._last_armed = None
@@ -106,6 +114,8 @@ class Runner:
         if sync is not None:
             sync((out["pan_deg"], out["tilt_deg"]))
         self.cmd_deg = (out["pan_deg"], out["tilt_deg"])
+        with self._hist_lock:
+            self._cmd_hist.append((now, out["pan_deg"], out["tilt_deg"]))
         armed_raw = self.arm.armed()
         armed = armed_raw if self.beam else False          # --beam off: the gate sees the arm OFF
         aim = CAL.laser_aim_mm(out["pan_deg"], out["tilt_deg"])
@@ -177,18 +187,42 @@ class Runner:
                 self.on_change(f"[{now - self.t0:7.2f} s] WATCHDOG trip: ch15 OFF (latched)")
 
     # ------------------------------------------------------------------ vision
+    def cmd_at(self, t: float) -> tuple:
+        """The commanded (pan, tilt) in force at time t: the last one sent at or before t (the oldest kept
+        if t is earlier, the current one if none is kept yet)."""
+        with self._hist_lock:
+            hist = list(self._cmd_hist)
+        if not hist:
+            return self.cmd_deg
+        best = hist[0]
+        for h in hist:
+            if h[0] > t:
+                break
+            best = h
+        return best[1], best[2]
+
+    def spot_roi(self, t: float, img_shape) -> tuple:
+        """(centre, radius) of the spot search for a frame of time t. With an aim map: the disc around the
+        pixels of the command at t - spot_lag_s and of the current command, radius spot_roi_px beyond both
+        (capped at SPOT_ROI_MAX_FACTOR x). spot_lag_s = 0 gives the plain disc around the current command.
+        Without a map (aim_calib): the whole frame."""
+        if self.aim is None:
+            return (img_shape[1] / 2, img_shape[0] / 2), max(img_shape[:2])
+        u1, v1 = self.aim.pixel(*self.cmd_deg)
+        u0, v0 = self.aim.pixel(*self.cmd_at(t - self.spot_lag_s)) if self.spot_lag_s > 0 else (u1, v1)
+        half = 0.5 * math.hypot(u1 - u0, v1 - v0)
+        r = min(self.spot_roi_px + half, SPOT_ROI_MAX_FACTOR * self.spot_roi_px)
+        return ((u0 + u1) / 2, (v0 + v1) / 2), int(math.ceil(r))
+
     def frame(self, f: C.Frame) -> None:
         p0 = time.perf_counter()
         t = f.t_ns / 1e9
         img = f.image
-        spot, roi_c, spot_ms = None, None, None
-        if self.gate.on or self.switch.on:
+        spot, roi_c, radius, spot_ms = None, None, None, None
+        laser_on = self.gate.on or self.switch.on
+        if laser_on:
             s0 = time.perf_counter()
-            if self.aim is not None:
-                roi_c = self.aim.pixel(*self.cmd_deg)
-                radius = self.spot_roi_px
-            else:                                  # no map yet (aim_calib): the whole frame
-                roi_c, radius = (img.shape[1] / 2, img.shape[0] / 2), max(img.shape[:2])
+            roi_c, radius = self.spot_roi(t, img.shape)
             spot = SP.detect_spot(img, roi_c, radius, self.spot_cfg)
             spot_ms = (time.perf_counter() - s0) * 1e3
             self.stats["spot_frames_on"] += 1
@@ -205,6 +239,8 @@ class Runner:
             pos_std = CAL.ball_px_to_mm(max(st.estimate.pos_std), diam)
         snap = self.pred.observe(t, (d.u, d.v) if d is not None else None, diam, self.tracker)
         self.gtrack = GateTrack(hits=st.consecutive_hits, pos_std_mm=pos_std, last_hit_t=st.last_hit_t)
+        if laser_on and d is not None:
+            self.stats["on_ball_frames"] += 1      # the error could be measured here: spot found or missed
         err_px = err_mm = hit = None
         if spot is not None:
             self.stats["spots"] += 1
@@ -235,7 +271,7 @@ class Runner:
             "spot_u": None if spot is None else _r(spot.u), "spot_v": None if spot is None else _r(spot.v),
             "spot_detected": spot is not None, "spot_peak": None if spot is None else _r(spot.peak, 1),
             "spot_roi_u": None if roi_c is None else _r(roi_c[0], 1), "spot_roi_v": None if roi_c is None else _r(roi_c[1], 1),
-            "err_px": _r(err_px), "err_mm": _r(err_mm), "hit": hit, "spot_ms": _r(spot_ms)})
+            "err_px": _r(err_px), "err_mm": _r(err_mm), "hit": hit, "spot_ms": _r(spot_ms), "spot_roi_r": radius})
 
     # ------------------------------------------------------------------ run
     def run(self, seconds: float, watchdog_s: float = None) -> dict:
@@ -282,7 +318,9 @@ class Runner:
         s = self.stats
         e_px, e_mm = np.array(s["err_px"]), np.array(s["err_mm"])
         return {"stop": exit_reason, "frames": s["frames"], "detected": s["detected"], "spot_frames_on": s["spot_frames_on"],
-                "spots": s["spots"], "err_pairs": int(len(e_px)),
+                "spots": s["spots"], "err_pairs": int(len(e_px)), "laser_on_ball_frames": s["on_ball_frames"],
+                # laser ON and ball found but no spot: these frames are not in err_* / hit_rate (count them)
+                "spot_missed_on_ball": s["on_ball_frames"] - int(len(e_px)),
                 "err_rms_px": float(np.sqrt(np.mean(e_px ** 2))) if len(e_px) else None,
                 "err_max_px": float(e_px.max()) if len(e_px) else None,
                 "err_rms_mm": float(np.sqrt(np.mean(e_mm ** 2))) if len(e_mm) else None,

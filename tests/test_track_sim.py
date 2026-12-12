@@ -99,6 +99,66 @@ def test_aim_calib_fake_then_track_with_that_map():
     assert rc == 0 and n > 200 and e < 25, (out, e, n)
 
 
+def _direct(run_id, make_policy, *, seconds, spot_lag_s=0.0, servo_dead_s=None, args=()):
+    """A --fake run through RU.Runner with the test's own policy / settings (what track_run.main wires up).
+    Returns (runner summary, sim truth, rig close result)."""
+    from src import safety as S
+    from src.logger import RunLogger
+    from src.sensing import calib as CAL
+    from src.track import build as B
+    from src.track import runner as RU
+    from src.track.config import TrackConfig
+    from src.track.predictor import Predictor
+    from src.track.rig import ServoSim
+    from src.track.servo_cmd import ServoCommander
+    a = track_run.parse_args(["--run-id", run_id, "--fake", "--beam", "on", "--seconds", str(seconds), "--out", str(TMP), *args])
+    calib = CAL.load_laser_calib()
+    aim = track_run.load_aim_map(a, calib)
+    cfg = TrackConfig(mode=a.mode, feedback=a.feedback, latency_ms=a.latency_ms)
+    rig = B.Rig(a, calib)
+    logs = []
+    try:
+        if servo_dead_s is not None:
+            rig.backend.servo = ServoSim(dead_s=servo_dead_s)
+        cmdr = ServoCommander(rig.servos, calib, rig.start_deg, cfg.max_speed_deg_s, cfg.max_acc_deg_s2, cfg.servo_write_hz)
+        pred = Predictor(cfg.mode, cfg.latency_ms / 1e3)
+        policy = make_policy(cfg, pred, aim, rig)
+        with S.LaserGuard(rig.gate):
+            logs = [RunLogger(f"{run_id}-cam", out_dir=TMP, extra_fields=RU.CAM_FIELDS),
+                    RunLogger(f"{run_id}-ctrl", out_dir=TMP, extra_fields=RU.CTRL_FIELDS)]
+            runner = RU.Runner(cam=rig.cam, det_cfg=B.det_config(a), gate=rig.gate, switch=rig.switch, arm=rig.arm,
+                               commander=cmdr, policy=policy, predictor=pred, cam_log=logs[0], ctrl_log=logs[1],
+                               beam=True, aim_map=aim, spot_lag_s=spot_lag_s, on_change=lambda m: None)
+            res = runner.run(seconds)
+    finally:
+        closed = rig.close(False)
+        truth = rig.sim_truth()
+        for lg in logs:
+            lg.close()
+    return res, truth, closed
+
+
+def _track_policy(cfg, pred, aim, rig):
+    from src.track.controller import Controller
+    return track_run.TrackPolicy(cfg, pred, Controller(cfg, aim, rig.start_deg))
+
+
+def test_spot_roi_follows_the_delayed_command():
+    """Slow simulated servo (dead time 0.5 s): the spot trails the current command by several degrees.
+    Positive control: the plain ROI around the current command (spot_lag_s = 0, the old search) loses the
+    spot in many laser-on frames; the ROI that also covers the command of L earlier keeps it, and the logged
+    error then matches the simulator's truth. No feedback, so the spot search does not change the motion."""
+    args = ("--mode", "kf_lag", "--latency-ms", "530")
+    plain, t_plain, _ = _direct("roi-plain", _track_policy, seconds=6, spot_lag_s=0.0, servo_dead_s=0.5, args=args)
+    lag, t_lag, _ = _direct("roi-lag", _track_policy, seconds=6, spot_lag_s=0.53, servo_dead_s=0.5, args=args)
+    print("plain", {k: plain[k] for k in ("spot_missed_on_ball", "laser_on_ball_frames", "err_rms_px")}, t_plain)
+    print("lag  ", {k: lag[k] for k in ("spot_missed_on_ball", "laser_on_ball_frames", "err_rms_px")}, t_lag)
+    assert plain["laser_on_ball_frames"] > 200 and lag["laser_on_ball_frames"] > 200, (plain, lag)
+    assert plain["spot_missed_on_ball"] > 0.2 * plain["laser_on_ball_frames"], plain
+    assert lag["spot_missed_on_ball"] <= 0.02 * lag["laser_on_ball_frames"], lag
+    assert abs(lag["err_rms_px"] - t_lag["sim_truth_err_rms_px"]) <= 0.1 * t_lag["sim_truth_err_rms_px"], (lag, t_lag)
+
+
 def test_aim_calib_fake_never_writes_the_rig_map():
     try:
         aim_calib.parse_args(["--run-id", "x", "--fake", "--beam", "on"])        # --out-map default = hw/aim_map.json

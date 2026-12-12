@@ -166,7 +166,8 @@ def main(argv=None) -> int:
             runner = RU.Runner(cam=rig.cam, det_cfg=B.det_config(a), gate=rig.gate, switch=rig.switch, arm=rig.arm,
                                commander=cmdr, policy=TrackPolicy(cfg, pred, ctrl), predictor=pred, cam_log=cam_log,
                                ctrl_log=ctrl_log, beam=a.beam == "on", control_hz=cfg.control_hz,
-                               spot_roi_px=cfg.spot_roi_px, aim_map=aim, mask_spot=cfg.mask_spot)
+                               spot_roi_px=cfg.spot_roi_px, aim_map=aim, mask_spot=cfg.mask_spot,
+                               spot_lag_s=cfg.latency_ms / 1e3)
             result = runner.run(a.seconds)
             summary = {**result, "exit": "normal", "learned_used": pred.learned_used, "learned_fallbacks": pred.fallbacks}
     except KeyboardInterrupt:
@@ -192,7 +193,9 @@ def main(argv=None) -> int:
         v = summary.get(k)
         return "-" if v is None else (f"{v:.{nd}f}" if isinstance(v, float) else str(v))
     print(f"{'PASS' if ok else 'FAIL'}  exit {summary['exit']}; frames {f('frames')}, detected {f('detected')}, "
-          f"spots {f('spots')}; err RMS {f('err_rms_px')} px / {f('err_rms_mm')} mm, hit {f('hit_rate', 3)}; "
+          f"spots {f('spots')}; err RMS {f('err_rms_px')} px / {f('err_rms_mm')} mm, hit {f('hit_rate', 3)} "
+          f"over {f('err_pairs')} frames, spot missed in {f('spot_missed_on_ball')} of {f('laser_on_ball_frames')} "
+          f"laser-on ball frames; "
           f"ticks {f('control_ticks')} (dt max {f('control_dt_max_ms')} ms), ON ticks {f('control_on_ticks')}; "
           f"ch15 {summary.get('ch15_at_exit')}, servos {summary.get('servo_at_exit')}")
     if a.fake:
