@@ -38,6 +38,10 @@ class TrackConfig:
     ki: float = 2.0                      # [1/s]: integral of the spot error (feedback)
     kfb: float = 0.3                     # proportional share of the spot error added to the feedforward
     i_max_deg: float = 4.0               # anti-windup clamp of the integral [deg]
+    # Hold the integral on an axis whose ramp lags its target by more than this [deg] (or that is clipped).
+    # Agent assumption (2026-12-12): above the ramp's own lag behind a target moving at the speed limit,
+    # v^2 / (2 a) = 20^2 / (2 * 200) = 1.0 deg; a larger lag means the servo is not following.
+    i_freeze_lag_deg: float = 1.5
     spot_max_age_s: float = 0.1          # spot older than this -> no feedback this tick
     # spot detector
     spot_roi_px: int = 80

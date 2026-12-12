@@ -79,15 +79,17 @@ class ServoCommander:
                      for axis, us in zip(AXES, self.last_us))
 
     def clip(self, desired) -> tuple:
-        out, clipped = [], False
+        """(angles inside the limits, per-axis clipped flags (pan, tilt))."""
+        out, flags = [], []
         for i in range(2):
             v, c = L.clamp(float(desired[i]), *self.limits[i], name=f"laser {AXES[i]}")
             out.append(v)
-            clipped |= c
-        return np.array(out), clipped
+            flags.append(bool(c))
+        return np.array(out), tuple(flags)
 
     def step(self, now: float, dt: float, desired) -> dict:
-        target, clipped = self.clip(desired)
+        target, clipped_axes = self.clip(desired)
+        clipped = any(clipped_axes)
         self.clipped_ticks += clipped
         for i in range(2):
             self.pos[i], self.vel[i] = ramp_axis(self.pos[i], self.vel[i], target[i], dt, self.vmax, self.amax)
@@ -99,6 +101,10 @@ class ServoCommander:
                 self.last_us[i] = r["applied_us"]
             self.last_write_t, wrote = now, True
             self.writes += 1
+        # clipped_axes / lag_deg (limited target - ramped angle) tell the controller where the stage did not
+        # deliver its command this tick (anti-windup, controller.Controller.sync)
         return {"pan_deg": float(self.pos[0]), "tilt_deg": float(self.pos[1]), "clipped": clipped, "wrote": wrote,
+                "clipped_axes": clipped_axes,
+                "lag_deg": (float(target[0] - self.pos[0]), float(target[1] - self.pos[1])),
                 "cmd_pan_us": self.last_us[0], "cmd_tilt_us": self.last_us[1],
                 "des_pan_deg": float(target[0]), "des_tilt_deg": float(target[1])}

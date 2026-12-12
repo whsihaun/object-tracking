@@ -115,7 +115,7 @@ class Runner:
         out = self.cmdr.step(now, dt, desired)
         sync = getattr(self.policy, "sync", None)
         if sync is not None:
-            sync((out["pan_deg"], out["tilt_deg"]))
+            sync(out)                                   # the servo stage's result: angles, clipped axes, ramp lag
         self.cmd_deg = (out["pan_deg"], out["tilt_deg"])
         with self._hist_lock:
             self._cmd_hist.append((now, out["pan_deg"], out["tilt_deg"]))

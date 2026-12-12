@@ -4,7 +4,10 @@
   ff ..    feedforward cmd = aim_map(target) [+ feedback]
   feedback spot PI: e = J @ (ball - spot) of the same frame [deg]; cmd = ff + kfb * e + I,
            I += ki * e * dt only while the spot is fresh, |I| <= i_max (anti-windup clamp); I is kept
-           (not reset) while the spot is missing, so a short miss does not throw away the bias
+           (not reset) while the spot is missing, so a short miss does not throw away the bias.
+           Anti-windup by axis: I is also held (kept, not reset) on an axis that the servo stage clipped at
+           its angle limit, or whose ramp lagged its target by more than i_freeze_lag_deg, on the last tick
+           (sync): there the spot error comes from the stage not following, not from an aim bias
 No D term (image noise, 07 section 6). Angles are not limited here: servo_cmd.py does it (hw/limits.py).
 """
 
@@ -31,6 +34,7 @@ class Controller:
         self.cfg, self.aim = cfg, aim
         self.cmd = np.array(start_deg, float)
         self.integral = np.zeros(2)
+        self.i_hold = np.zeros(2, bool)          # per axis: the servo stage did not deliver (set by sync)
         self.last_err_deg: Optional[np.ndarray] = None
 
     def _spot_err_deg(self, spot: Optional[SpotObs], now: float, target_uv=None) -> Optional[np.ndarray]:
@@ -60,14 +64,19 @@ class Controller:
             e = self._spot_err_deg(spot, now)
             self.last_err_deg = e
             if e is not None:
-                self.integral = np.clip(self.integral + c.ki * e * dt, -c.i_max_deg, c.i_max_deg)
+                step = np.where(self.i_hold, 0.0, c.ki * e * dt)
+                self.integral = np.clip(self.integral + step, -c.i_max_deg, c.i_max_deg)
                 out = ff + c.kfb * e + self.integral
             else:
                 out = ff + self.integral
         self.cmd = out
         return out.copy()
 
-    def sync(self, actual_deg) -> None:
-        """After the servo stage clipped the command: keep the P integrator from winding past the limit."""
+    def sync(self, actual_deg, clipped_axes=(False, False), lag_deg=(0.0, 0.0)) -> None:
+        """After the servo stage (servo_cmd.ServoCommander.step): mode p follows the limited, ramped angle
+        (its command does not wind past the limit); the feedback integral is held on the next tick on each
+        axis that was clipped or whose ramp lag (limited target - ramped angle) exceeds i_freeze_lag_deg."""
         if self.cfg.mode == "p":
             self.cmd = np.array(actual_deg, float)
+        self.i_hold = (np.asarray(clipped_axes, bool)
+                       | (np.abs(np.asarray(lag_deg, float)) > self.cfg.i_freeze_lag_deg))

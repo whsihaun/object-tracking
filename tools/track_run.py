@@ -60,8 +60,8 @@ class TrackPolicy(RU.Policy):
                       "i_pan": round(float(self.ctrl.integral[0]), 4), "i_tilt": round(float(self.ctrl.integral[1]), 4)}
         return des
 
-    def sync(self, actual):
-        self.ctrl.sync(actual)
+    def sync(self, out):
+        self.ctrl.sync((out["pan_deg"], out["tilt_deg"]), out["clipped_axes"], out["lag_deg"])
 
     def info(self):
         return self._info
