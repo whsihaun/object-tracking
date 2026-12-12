@@ -73,7 +73,7 @@ class Runner:
     def __init__(self, *, cam: C.Camera, det_cfg: D.TargetConfig, gate: S.LaserGate, switch, arm, commander,
                  policy: Policy, predictor, cam_log, ctrl_log, beam: bool, control_hz: float = 100.0,
                  spot_cfg: SP.SpotConfig = SP.SpotConfig(), spot_roi_px: int = 80, aim_map=None,
-                 mask_spot: bool = True, on_change=print, spot_lag_s: float = 0.0) -> None:
+                 mask_spot: bool = True, on_change=print, spot_lag_s: float = 0.0, preview=None) -> None:
         self.cam, self.det_cfg, self.gate, self.switch, self.arm = cam, det_cfg, gate, switch, arm
         self.cmdr, self.policy, self.pred = commander, policy, predictor
         self.cam_log, self.ctrl_log, self.beam = cam_log, ctrl_log, beam
@@ -82,6 +82,9 @@ class Runner:
         # A frame shows the spot where the command of about spot_lag_s earlier sent the servos (the L of
         # docs/design/07 section 4: camera + servo delay). The ROI covers that command and the current one.
         self.spot_lag_s = spot_lag_s
+        self.preview = preview                  # src/track/preview.Preview or None (display only)
+        self.last_reasons: tuple = ()
+        self.last_src = None
         self._cmd_hist: deque = deque(maxlen=max(10, int(4.0 * control_hz)))   # (t, pan, tilt), 4 s
         self._hist_lock = threading.Lock()
         self.on_change = on_change
@@ -131,6 +134,7 @@ class Runner:
             self.dt_max = max(self.dt_max, now - self.last_tick_t)
         self.last_tick_t = now
         info = self.policy.info()
+        self.last_reasons, self.last_src = tuple(d.reasons), info.get("src")      # for the preview
         snap = self.pred.snap if self.pred is not None else None
         row = {"t": now - self.t0, "tick": self.tick_n,
                "frame_ts": None if snap is None or snap.frame_t is None else snap.frame_t - self.t0,
@@ -223,7 +227,8 @@ class Runner:
         if laser_on:
             s0 = time.perf_counter()
             roi_c, radius = self.spot_roi(t, img.shape)
-            spot = SP.detect_spot(img, roi_c, radius, self.spot_cfg)
+            spot = (SP.detect_spot_whole(img, self.spot_cfg) if self.aim is None       # aim_calib: no map yet
+                    else SP.detect_spot(img, roi_c, radius, self.spot_cfg))
             spot_ms = (time.perf_counter() - s0) * 1e3
             self.stats["spot_frames_on"] += 1
             self.stats["spot_ms"].append(spot_ms)
@@ -272,6 +277,13 @@ class Runner:
             "spot_detected": spot is not None, "spot_peak": None if spot is None else _r(spot.peak, 1),
             "spot_roi_u": None if roi_c is None else _r(roi_c[0], 1), "spot_roi_v": None if roi_c is None else _r(roi_c[1], 1),
             "err_px": _r(err_px), "err_mm": _r(err_mm), "hit": hit, "spot_ms": _r(spot_ms), "spot_roi_r": radius})
+        if self.preview is not None:                # the same values as the row above, drawn on the raw frame
+            self.preview.offer(f.image, {
+                "t": t - self.t0, "ball": None if d is None else (d.u, d.v, d.diameter_px),
+                "kf": None if x is None else (x[0, 0], x[1, 0]), "spot": None if spot is None else (spot.u, spot.v),
+                "roi": None if roi_c is None else (roi_c, radius), "laser_on": self.gate.on,
+                "reasons": self.last_reasons, "src": self.last_src, "cmd_deg": self.cmd_deg,
+                "cmd_px": None if self.aim is None else self.aim.pixel(*self.cmd_deg)})
 
     # ------------------------------------------------------------------ run
     def run(self, seconds: float, watchdog_s: float = None) -> dict:

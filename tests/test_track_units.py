@@ -164,6 +164,71 @@ def test_no_spot_is_none():
     assert SP.detect_spot(_scene(), (900, 600), 80) is None          # spot outside the ROI
 
 
+def test_spot_whole_frame_coarse_to_fine_equals_full_search():
+    """aim_calib's whole-frame search (half size, then a full-size window) finds what a full-size search of
+    the whole frame finds, anywhere in the frame, on the ball too, and nothing without a spot."""
+    for spot, ball in (((500.3, 300.7), None), ((37.6, 680.2), None), ((1240.1, 22.9), None),
+                       ((610.0, 405.0), (600, 400))):
+        img = _scene(spot=spot, ball=ball)
+        full = SP.detect_spot(img, (640, 360), 1280)
+        fast = SP.detect_spot_whole(img)
+        assert full is not None and fast is not None, (spot, full, fast)
+        assert math.hypot(fast.u - full.u, fast.v - full.v) < 0.05 and fast.peak == full.peak, (spot, full, fast)
+    assert SP.detect_spot_whole(_scene(spot=None, ball=(600, 400))) is None
+    # a small reddish fixed feature (top-hat peak 60, like the 43..73 of the 17:52 run): found when it is
+    # the only thing in the frame (why aim_calib filters points by peak), passed over when the beam is there
+    import cv2
+    feature = _scene(spot=None)
+    cv2.circle(feature, (900, 200), 3, (175, 175, 235), -1)
+    alone = SP.detect_spot_whole(feature)
+    assert alone is not None and math.hypot(alone.u - 900, alone.v - 200) < 1.0 and alone.peak < 100, alone
+    both = feature.copy()
+    c = (300 * 16, 500 * 16)
+    cv2.circle(both, c, 5 * 16, R.SPOT_RIM_BGR, -1, cv2.LINE_AA, 4)
+    cv2.circle(both, c, 3 * 16, R.SPOT_BGR, -1, cv2.LINE_AA, 4)
+    s = SP.detect_spot_whole(both)
+    assert s is not None and math.hypot(s.u - 300.0, s.v - 500.0) < 0.5 and s.peak >= 100, s
+
+
+def test_aim_calib_point_filter_and_map_quality():
+    """tools/aim_calib.py: a point's spots make a pair only if enough, tight and bright; a map is saved only
+    if fit and >= 2 check residuals are small. Numbers from the 17:52 (bad) and 18:38 (good) runs."""
+    from types import SimpleNamespace
+    sys.path.insert(0, str(ROOT / "tools"))
+    import aim_calib as AC
+    a = SimpleNamespace(min_spots=5, max_spot_sd_px=3.0, min_spot_peak=100.0, max_fit_rms_px=15.0, max_check_rms_px=30.0)
+    assert AC.reject_reason(8, [0.1, 0.1], 202.0, a) is None                 # 17:52 point 17, a beam spot
+    assert AC.reject_reason(8, [1.55, 0.11], 212.0, a) is None               # 18:38 point 24, the widest kept
+    assert "sd" in AC.reject_reason(8, [51.6, 20.0], 49.0, a)                # 17:52 point 0, a fixed feature
+    assert "sd" in AC.reject_reason(8, [5.0, 0.1], 200.0, a)                 # each criterion alone
+    assert "peak" in AC.reject_reason(8, [0.1, 0.1], 60.0, a)
+    assert "min-spots" in AC.reject_reason(4, [0.1, 0.1], 200.0, a)
+    good = {"fit_rms_px": 7.55, "check_n": 4, "check_rms_px": 17.1}           # 18:38
+    assert AC.quality_problem(good, a) is None
+    assert "fit residual" in AC.quality_problem({**good, "fit_rms_px": 162.4}, a)    # 17:52
+    assert "check pairs" in AC.quality_problem({**good, "check_n": 1}, a)
+    assert "check residual" in AC.quality_problem({**good, "check_rms_px": 165.1}, a)
+
+
+def test_preview_draws_at_the_given_pixels():
+    """src/track/preview.annotate draws the ball / spot where the run found them (image pixels), on a copy."""
+    from src.track import preview as PV
+    img = np.full((720, 1280, 3), 40, np.uint8)
+    img.setflags(write=False)                                  # camera frames are read-only
+    ov = {"ball": (400.0, 300.0, 60.0), "spot": (900.0, 200.0), "kf": None, "roi": ((900.0, 200.0), 80),
+          "laser_on": False, "reasons": ("disarmed",), "src": "pt3", "cmd_deg": (1.0, -2.0), "t": 1.5, "cmd_px": None}
+    out = PV.annotate(img, ov, gain=2.0)
+    assert out is not img and int(img[0, 0, 0]) == 40 and int(out[0, 0, 0]) == 80    # brightened copy
+    g = np.argwhere((out[:, :, 1] == 255) & (out[:, :, 0] == 0) & (out[:, :, 2] == 0))
+    r = np.argwhere((out[:, :, 2] == 255) & (out[:, :, 0] == 0) & (out[:, :, 1] == 0))
+    assert abs(g[:, 1].mean() - 400) < 1 and abs(g[:, 0].mean() - 300) < 1, g.mean(axis=0)   # (row, col)
+    assert abs(np.hypot(g[:, 1] - 400, g[:, 0] - 300).mean() - 30) < 1.5                      # radius = d / 2
+    assert abs(r[:, 1].mean() - 900) < 1 and abs(r[:, 0].mean() - 200) < 1, r.mean(axis=0)
+    moved = PV.annotate(img, {**ov, "ball": (500.0, 300.0, 60.0)})                            # positive control
+    g2 = np.argwhere((moved[:, :, 1] == 255) & (moved[:, :, 0] == 0) & (moved[:, :, 2] == 0))
+    assert abs(g2[:, 1].mean() - 500) < 1
+
+
 def test_paint_out_only_on_ball():
     img = _scene(spot=(610.0, 405.0), ball=(600, 400))
     s = SP.detect_spot(img, (600, 400), 80)

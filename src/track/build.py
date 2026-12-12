@@ -35,6 +35,11 @@ def add_camera_args(p) -> None:
     p.add_argument("--seconds", type=float, default=30.0, help="hard time limit of the run")
     p.add_argument("--hold", action="store_true", help="keep the last ch0 / ch1 pulse at the end (default: full OFF)")
     p.add_argument("--out", default=None, help="log folder (default logs/runs)")
+    p.add_argument("--preview", type=int, default=None, metavar="PORT",
+                   help="live view of the run at http://localhost:PORT (127.0.0.1 only, src/track/preview.py)")
+    p.add_argument("--preview-gain", type=float, default=None,
+                   help="preview brightening, display only (default 4 on the rig: 2 ms frames are dark; 1 with --fake)")
+    p.add_argument("--preview-fps", type=float, default=10.0, help="preview frames per second (drawing + JPEG)")
     p.add_argument("--sim-ball-path", choices=("circle", "fig8", "jerky", "edge"), default="circle",
                    help="--fake only; edge = along the top of the image, beyond LASER_TILT_DEG (limit tests)")
 
@@ -44,6 +49,19 @@ def check_camera_args(p, a) -> None:
         p.error("--exposure-us and --gain are required with the real camera")
     if not (a.seconds > 0 and math.isfinite(a.seconds)) or a.seconds > 600:
         p.error("--seconds must be in (0, 600]")
+    if a.preview is not None and not 1024 <= a.preview <= 65535:
+        p.error("--preview PORT must be 1024..65535")
+
+
+def make_preview(a):
+    """The live view (--preview PORT) or None. Started before the rig: a taken port fails the run at once."""
+    if a.preview is None:
+        return None
+    from src.track.preview import Preview
+    gain = a.preview_gain if a.preview_gain is not None else (1.0 if a.fake else 4.0)
+    pv = Preview(a.preview, fps=a.preview_fps, gain=gain)
+    print(f"preview: http://localhost:{a.preview} (display only)")
+    return pv
 
 
 def camera_mode(a) -> dict:

@@ -140,10 +140,11 @@ def main(argv=None) -> int:
     if aim is None:
         return 1
     model = GRUModel.load(a.model) if a.model else None
-    rig = None
+    rig = preview = None
     cam_log = ctrl_log = None
     summary = {"exit": "error"}
     try:
+        preview = B.make_preview(a)
         rig = B.Rig(a, calib)
         print(f"servos {rig.start_info['mode']}, start angles pan {rig.start_deg[0]:.2f} tilt {rig.start_deg[1]:.2f} deg; "
               f"ch15 OFF; beam {a.beam}; mode {cfg.mode}{' + feedback' if cfg.feedback else ''}; limit {a.seconds:g} s")
@@ -155,6 +156,7 @@ def main(argv=None) -> int:
                     "seconds": a.seconds, "camera": rig.cam.settings, "detector": B.det_config(a).as_dict(),
                     "kalman": RU.KALMAN.__dict__, "safety": rig.safety_cfg.__dict__, "calib": calib,
                     "aim_map_meta": aim.meta, "model_meta": model.meta if model else None,
+                    "preview": None if preview is None else preview.settings(),
                     "servo_start": {k: v for k, v in rig.start_info.items() if k != "before"},
                     "limits": {"pan": cmdr.limits[0], "tilt": cmdr.limits[1],
                                "pan_full": L.LASER_PAN_DEG, "tilt_full": L.LASER_TILT_DEG,
@@ -167,7 +169,7 @@ def main(argv=None) -> int:
                                commander=cmdr, policy=TrackPolicy(cfg, pred, ctrl), predictor=pred, cam_log=cam_log,
                                ctrl_log=ctrl_log, beam=a.beam == "on", control_hz=cfg.control_hz,
                                spot_roi_px=cfg.spot_roi_px, aim_map=aim, mask_spot=cfg.mask_spot,
-                               spot_lag_s=cfg.latency_ms / 1e3)
+                               spot_lag_s=cfg.latency_ms / 1e3, preview=preview)
             result = runner.run(a.seconds)
             summary = {**result, "exit": "normal", "learned_used": pred.learned_used, "learned_fallbacks": pred.fallbacks}
     except KeyboardInterrupt:
@@ -175,6 +177,8 @@ def main(argv=None) -> int:
     except Exception as e:                           # noqa: BLE001
         summary = {"exit": f"error {type(e).__name__}: {e}"}
     finally:
+        if preview is not None:
+            summary["preview"] = preview.close()
         if rig is not None:
             summary.update(rig.close(a.hold))
             summary.update(rig.sim_truth())

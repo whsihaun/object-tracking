@@ -260,5 +260,60 @@ def test_track_run_refuses_a_map_of_the_other_rig():
     assert rc == 0 and s["frames"] > 50, out
 
 
+
+def _free_port():
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def test_preview_streams_the_run_and_is_off_by_default():
+    """--preview PORT: an MJPEG stream on 127.0.0.1 while the run goes; its settings in the log header and
+    what it did in the summary. Without it nothing listens (positive control of the client below)."""
+    import threading
+    import time
+    import urllib.request
+    port = _free_port()
+    got = {"jpegs": 0, "html": None}
+
+    def client():
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and got["jpegs"] < 5:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as r:
+                    got["html"] = r.read()
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/stream", timeout=2) as r:
+                    buf = b""
+                    while time.monotonic() < deadline and got["jpegs"] < 5:
+                        chunk = r.read(32768)
+                        if not chunk:
+                            break
+                        buf += chunk
+                        got["jpegs"] = buf.count(b"Content-Type: image/jpeg")
+            except OSError:
+                time.sleep(0.1)
+
+    th = threading.Thread(target=client, daemon=True)
+    th.start()
+    rc, out, s = _sim("preview", "--mode", "ff", "--preview", str(port), seconds="3")
+    th.join(10)
+    assert rc == 0 and f"http://localhost:{port}" in out, out
+    assert got["jpegs"] >= 5 and b"/stream" in got["html"], got
+    pv = s["preview"]
+    assert pv["port"] == port and pv["bind"] == "127.0.0.1" and pv["gain"] == 1.0 and pv["encoded"] >= 5, pv
+    assert pv["clients"] >= 1 and pv["offered"] >= pv["encoded"], pv
+    head = json.loads((TMP / "preview-cam-orin.json").read_text())
+    assert head["settings"]["preview"]["port"] == port, head["settings"]["preview"]
+    rc, out, s = _sim("nopreview", "--mode", "ff", seconds="1")
+    assert rc == 0 and s.get("preview") is None and json.loads(
+        (TMP / "nopreview-cam-orin.json").read_text())["settings"]["preview"] is None
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1)
+        raise AssertionError("something answers on the preview port after the run")
+    except OSError:
+        pass
+
+
 if __name__ == "__main__":
     _runner.run(globals())
