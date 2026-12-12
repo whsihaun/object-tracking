@@ -7,10 +7,14 @@
 git clone <저장소> && cd object-tracking          # src/ 를 import 하므로 저장소 루트에서 실행
 python3 -m venv .venv-train && . .venv-train/bin/activate
 nvidia-smi                                                                  # GPU: 우상단 CUDA Version 확인
-pip install numpy torch --index-url https://download.pytorch.org/whl/cu124 # GPU (CUDA ≥ 12.4). GPU 없으면 .../whl/cpu
-python -c "import torch; print(torch.cuda.is_available())"                 # GPU 면 True 여야 함
+pip install numpy torch --index-url https://download.pytorch.org/whl/cu128 # GPU (CUDA ≥ 12.8). GPU 없으면 .../whl/cpu
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_capability(0), torch.cuda.get_arch_list())"
 ```
-`--device auto` (기본) 는 torch 가 GPU 를 보면 GPU 로 학습함. `--device cuda` 는 GPU 가 안 보이면 exit 1.
+마지막 줄은 True 여야 하고, 장치의 `(major, minor)` 가 아키 목록에 `sm_<major><minor>` 로 있어야 함.
+RTX 50 계열 (Blackwell, sm_120) 은 cu128 이상 빌드만 지원함 — cu124 빌드는 `is_available()` 가 True 인데도
+첫 GPU 연산에서 `no kernel image is available` 로 죽음 (2026-12-12 RTX 5070 Ti 에서 겪음).
+`--device auto` (기본) 는 torch 가 GPU 에서 돌 수 있으면 (아키 포함) GPU 로, 아니면 이유를 출력하고 CPU 로 학습함.
+`--device cuda` 는 그 경우 exit 1.
 학습이 끝나면 모델을 CPU 로 옮겨 val RMS · 내보내기 · numpy 대조를 하므로 결과 파일은 장치와 무관함.
 쓴 장치 · 학습 시간은 모델 meta (`device`, `device_name`, `train_s`) 에 남음.
 

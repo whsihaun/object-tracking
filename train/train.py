@@ -8,8 +8,10 @@ inference, src/track/predictor.GRUModel). Split is by run file (--val-runs names
 neighbouring frames of one run never sit on both sides. After export the numpy inference is compared with
 torch on the validation batch; a difference > 1e-4 fails the export (exit 1).
 
---device auto (default) trains on the GPU when torch sees one (a CUDA build of torch), else on the CPU.
-The best epoch's model is moved to the CPU for the validation RMS, the export and the numpy check, so the
+--device auto (default) trains on the GPU when torch can run on it, else on the CPU (and prints why).
+--device cuda exits 1 instead. "Can run" also needs kernels for the GPU's architecture in the torch build:
+torch.cuda.is_available() is True for a cu124 build on an RTX 50 (sm_120), which then fails at the first
+kernel ("no kernel image is available for execution on the device"). The best epoch's model is moved to the CPU for the validation RMS, the export and the numpy check, so the
 exported weights and the check do not depend on the device. The device used and the training time go
 into the model's meta.
 """
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -47,6 +50,19 @@ class ResidualGRU(nn.Module):
         return self.h2(y)
 
 
+def gpu_problem() -> str | None:
+    """Why torch cannot train on GPU 0, or None when it can."""
+    if not torch.cuda.is_available():
+        return "torch sees no GPU (a CPU build of torch, or no driver in WSL: check nvidia-smi)"
+    major, minor = torch.cuda.get_device_capability(0)
+    built = [a for a in torch.cuda.get_arch_list() if re.fullmatch(r"sm_\d+", a)]
+    # torch's own rule (torch.cuda._check_cubins): kernels run on a GPU of the same major compute capability
+    if not any(int(a[3:]) // 10 == major for a in built):
+        return (f"torch {torch.__version__} has no kernels for {torch.cuda.get_device_name(0)} (sm_{major}{minor}; "
+                f"built for {' '.join(built) or 'none'}): install a torch build with sm_{major}{minor}, see train/README.md")
+    return None
+
+
 def split(paths, val_names):
     if val_names:
         val = [i for i, p in enumerate(paths) if any(n in str(p) for n in val_names)]
@@ -70,12 +86,14 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="models/pred.npz")
     ap.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
-                    help="auto: cuda if torch.cuda.is_available(), else cpu")
+                    help="auto: cuda if torch can run on the GPU (build has its architecture), else cpu")
     a = ap.parse_args(argv)
-    if a.device == "cuda" and not torch.cuda.is_available():
-        print("--device cuda: torch sees no GPU (a CPU build of torch, or no driver in WSL: check nvidia-smi)")
-        return 1
-    dev = torch.device("cuda" if a.device == "cuda" or (a.device == "auto" and torch.cuda.is_available()) else "cpu")
+    problem = gpu_problem() if a.device != "cpu" else None
+    if problem:
+        print(f"--device {a.device}: {problem}" + ("" if a.device == "cuda" else "; training on the CPU"))
+        if a.device == "cuda":
+            return 1
+    dev = torch.device("cuda" if a.device != "cpu" and problem is None else "cpu")
     dev_name = torch.cuda.get_device_name(dev) if dev.type == "cuda" else "cpu"
     print(f"device: {dev} ({dev_name}), torch {torch.__version__}")
     torch.manual_seed(a.seed)
