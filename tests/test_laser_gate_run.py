@@ -313,6 +313,23 @@ def test_verdict_needs_ticks_and_counters():
     assert G.verdict({"exit": "interrupted"}), "a summary without counters must fail"
 
 
+def test_main_fake_run_applies_and_logs_the_timing_set_up():
+    import json
+    out = tempfile.mkdtemp()
+    saved = sys.getswitchinterval()
+    try:
+        code = G.main(["--run-id", "t-main", "--seconds", "1", "--fake", "--out", out])
+        applied = sys.getswitchinterval()
+    finally:
+        sys.setswitchinterval(saved)
+    head = json.load(open(next(Path(out).glob("t-main-gate*.json"))))
+    st = head.get("settings", head)
+    assert code == 0 and applied == G.GIL_SWITCH_INTERVAL_S, (code, applied)
+    assert st["opencv_threads"] == G.OPENCV_THREADS and st["gil_switch_interval_s"] == G.GIL_SWITCH_INTERVAL_S, st
+    assert "i2c_runtime_pm" in st
+    print(f"    exit {code}, OpenCV threads {st['opencv_threads']}, GIL interval {st['gil_switch_interval_s']} s")
+
+
 def test_zz_preconditions():
     assert SEEN["runs"] >= 10 and SEEN["ticks"] > 800 and SEEN["on_ticks"] > 200, SEEN
     print(f"    {SEEN['runs']} runs, {SEEN['ticks']} control ticks, {SEEN['on_ticks']} with ch15 ON")

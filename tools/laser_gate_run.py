@@ -23,7 +23,8 @@ kept OFF while the threads stop; the switch is written OFF once more at the end.
 are kept on every way out, and PASS needs control ticks > 0 (AGENTS.md 5-4).
 
 Timing set-up (each applied value goes into the log header): OpenCV runs OPENCV_THREADS worker threads
-(its default, one per core, kept the cores busy so the woken control thread ran late), and the I2C
+(its default, one per core, kept the cores busy so the woken control thread ran late), Python hands
+the GIL over every GIL_SWITCH_INTERVAL_S, and the I2C
 bus 7 controller should not suspend between transfers (power/control "on"; the tool warns otherwise):
 
     echo on | sudo tee /sys/devices/platform/bus@0/c250000.i2c/power/control      (until reboot)
@@ -69,6 +70,9 @@ from src.sensing import calib as CAL       # noqa: E402
 CONTROL_PERIOD_S = 0.01                    # 100 Hz control loop (AGENTS.md section 0)
 OPENCV_THREADS = 2                         # agent assumption 2026-12-12: with the default 6 the 100 Hz
                                            # gate log had gaps > 15 ms (read-only probe runs)
+GIL_SWITCH_INTERVAL_S = 0.001              # agent assumption 2026-12-12 (Python default 0.005): probe
+                                           # runs 3/3 PASS vs 2/3 at the default, max gap 13.7 +- 0.4 vs
+                                           # 14.9 +- 1.0 ms (n = 3 each); not shown to be the cause
 WATCHDOG_POLL_S = 0.005
 FIRST_FRAME_TIMEOUT_S = 5.0
 STALL_TIMEOUT_S = 1.0
@@ -376,6 +380,7 @@ def main(argv=None) -> int:
     reader = P.PCA9685Reader(bus)
     switch = P.PCA9685LaserSwitch(bus)
     cv2.setNumThreads(OPENCV_THREADS)
+    sys.setswitchinterval(GIL_SWITCH_INTERVAL_S)
     i2c_pm = None if fake_io else P.bus_runtime_pm()
     cfg_safety = S.SafetyConfig.from_limits()
     unset = [n for n in ("LASER_PAN_DEG", "LASER_TILT_DEG", "LASER_WORK_AREA_MM") if getattr(L, n) is None]
@@ -401,7 +406,8 @@ def main(argv=None) -> int:
                 "kalman": KALMAN.__dict__, "safety": cfg_safety.__dict__, "calib": calib,
                 "laser_to_board_mm": CAL.LASER_TO_BOARD_MM, "laser_pivot_xy_mm": CAL.LASER_PIVOT_XY_MM,
                 "control_period_s": CONTROL_PERIOD_S, "arm_pin": L.ARM_SENSE_PIN, "arm_stable_reads": L.ARM_STABLE_READS,
-                "opencv_threads": cv2.getNumThreads(), "i2c_runtime_pm": i2c_pm,
+                "opencv_threads": cv2.getNumThreads(), "gil_switch_interval_s": sys.getswitchinterval(),
+                "i2c_runtime_pm": i2c_pm,
                 "chip_reads_per_tick": "snapshot (block MODE1..LED1 + PRE_SCALE) + ch15 block"}
     try:
         with S.LaserGuard(gate):
