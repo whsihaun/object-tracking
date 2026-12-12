@@ -5,8 +5,9 @@ tools/laser_align.py; a ball-scale px -> mm (the 40 mm ball's own diameter in th
 provisional laser angle -> aim point on the board [mm] from the tape-measured rig geometry below; and
 the aim map, image (u, v) [px] <-> laser angle (pan, tilt) [deg] on the board plane, from the stage-3
 laser grid (tools/aim_calib.py -> hw/aim_map.json). The safety gate still checks the work area with
-laser_aim_mm (angle -> board mm); the aim map has no mm.
-Still to come here: camera intrinsics / distortion, px <-> mm on the board, camera-laser parallax.
+laser_aim_mm (angle -> board mm); the aim map has no mm. The camera-laser parallax: BallPlaneAim wraps
+the board-plane aim map so a target seen at (u, v) is hit in the ball plane (vertical offset only).
+Still to come here: camera intrinsics / distortion, px <-> mm on the board.
 
 Board frame (ASSUMED until D2 / docs/frames.md, same origin as hw/limits.py MOVER_BALL_AREA_MM):
 origin = centre of the board's bottom edge, x to the right and y up as seen from the camera / laser
@@ -232,6 +233,70 @@ class AimMap:
             return None
         d = json.loads(p.read_text())
         return cls(Poly2.from_json(d["to_angle"]), Poly2.from_json(d["to_pixel"]), d.get("meta", {}))
+
+
+# --- camera-laser parallax: hit the ball plane, not the board ------------------------------------------
+# The aim map pairs a laser angle with the pixel of its spot ON THE BOARD. A ball in front of the board is
+# seen along the camera ray; when the camera and the laser pivot are apart, the laser ray through the ball
+# meets the board elsewhere than that camera ray does. Rig, from the student's messages: camera lens and
+# laser at the same distance from the board, on one vertical line, camera below (2026-12-12, transcript
+# times 21:36 and 21:42); the laser about 60 mm above the camera ("6cm 정도", 2026-12-12 17:55 in
+# docs/meeting-notes/2026-12-12-1651-aim-calib-camera-flip.md P5); ball to laser 300 mm (2026-12-11, the
+# "직선거리" taken as the ball plane's depth). Pinhole geometry, both at depth 0, board at depth D, ball
+# plane at depth Z: for ANY ball point B in that plane, the laser ray through B meets the board
+# h (D / Z - 1) lower than the camera ray through B (h = laser above camera), so one board-frame shift.
+# Not measured on the rig yet (a spot-on-ball check): 1 cm error in h moves the hit 2.5 mm at the ball.
+LASER_ABOVE_CAMERA_MM = 60.0
+BALL_TO_LASER_MM = 300.0
+
+
+def parallax_drop_mm(h_mm: float = LASER_ABOVE_CAMERA_MM, ball_mm: float = BALL_TO_LASER_MM,
+                     board_mm: float = LASER_TO_BOARD_MM) -> float:
+    """How far below the camera's board point (behind the ball) the beam must meet the board [mm]."""
+    if not (ball_mm > 0 and board_mm > 0):
+        raise ValueError(f"distances must be > 0: ball {ball_mm!r}, board {board_mm!r}")
+    return h_mm * (board_mm / ball_mm - 1.0)
+
+
+def tilt_for_board_drop(pan_deg: float, tilt_deg: float, drop_mm: float, board_mm: float = LASER_TO_BOARD_MM) -> float:
+    """The tilt that moves the beam's board point drop_mm down at the same pan (laser_aim_mm's model:
+    y = y0 + D tan(tilt) / cos(pan), so tan(tilt') = tan(tilt) - drop cos(pan) / D). drop < 0 moves up."""
+    p, t = math.radians(pan_deg), math.radians(tilt_deg)
+    return math.degrees(math.atan(math.tan(t) - drop_mm * math.cos(p) / board_mm))
+
+
+@dataclass(frozen=True)
+class BallPlaneAim:
+    """The aim map for a target in the ball plane; the same interface as AimMap (angles, pixel, jacobian,
+    meta), so the controller and the spot search use it unchanged.
+      angles(u, v)      the beam through the ball-plane point the camera sees at (u, v)
+      pixel(pan, tilt)  where the camera sees that beam cross the ball plane (the spot when it hits the ball)
+      jacobian(u, v)    d(angles) / d(u, v), the board map's times the tilt shift's
+    drop_mm = 0 gives the board map's own values (the --fake rig has no parallax)."""
+    board: AimMap
+    drop_mm: float
+    board_mm: float = LASER_TO_BOARD_MM
+
+    @property
+    def meta(self) -> dict:
+        return {**self.board.meta, "parallax": {"drop_mm": self.drop_mm, "board_mm": self.board_mm,
+                                                "laser_above_camera_mm": LASER_ABOVE_CAMERA_MM,
+                                                "ball_to_laser_mm": BALL_TO_LASER_MM}}
+
+    def angles(self, u: float, v: float) -> tuple:
+        p, t = self.board.angles(u, v)
+        return p, tilt_for_board_drop(p, t, self.drop_mm, self.board_mm)
+
+    def pixel(self, pan: float, tilt: float) -> tuple:
+        return self.board.pixel(pan, tilt_for_board_drop(pan, tilt, -self.drop_mm, self.board_mm))
+
+    def jacobian(self, u: float, v: float) -> np.ndarray:
+        p, t = self.board.angles(u, v)
+        pr, tr = math.radians(p), math.radians(t)
+        k = self.drop_mm / self.board_mm
+        g = math.tan(tr) - k * math.cos(pr)                 # tan(tilt')
+        m = np.array([[1.0, 0.0], [k * math.sin(pr) / (1 + g * g), (1 + math.tan(tr) ** 2) / (1 + g * g)]])
+        return m @ self.board.jacobian(u, v)
 
 
 AIM_MAP_CAMERA_KEYS = ("width", "height", "sensor_mode", "flip")     # flip: nvvidconv flip-method (src/camera.py)

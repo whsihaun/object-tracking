@@ -109,7 +109,8 @@ def run_camera(a) -> dict:
 def load_aim_map(a, calib, out=print):
     """The aim map for this run, or None (reason printed). --fake without --aim-map: the simulated rig's map
     (never hw/aim_map.json). Any map is refused unless calib.aim_map_problems finds nothing: made on the same
-    kind of rig (fake / real), with the same hw/laser_calib.json and in the same camera mode."""
+    kind of rig (fake / real), with the same hw/laser_calib.json and in the same camera mode. On the real rig
+    the board-plane map is wrapped in calib.BallPlaneAim (parallax; its meta goes into the run settings)."""
     if a.aim_map is None and a.fake:
         uv, ang = R.fake_aim_samples()
         cam = {**run_camera(a), "width": R.SIM_WIDTH, "height": R.SIM_HEIGHT}
@@ -125,7 +126,9 @@ def load_aim_map(a, calib, out=print):
     if problems:
         out("aim map refused: " + "; ".join(problems))
         return None
-    return aim
+    if a.fake:
+        return aim                                  # the simulated rig draws ball and spot in one plane
+    return CAL.BallPlaneAim(aim, CAL.parallax_drop_mm())   # real rig: hit the ball plane (camera-laser parallax)
 
 
 def main(argv=None) -> int:

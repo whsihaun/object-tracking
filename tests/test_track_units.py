@@ -528,5 +528,78 @@ def test_dataset_features_equal_runtime_features():
         assert data is not None and data["X"].shape[1:] == (4, 6) and np.all(np.isfinite(data["Y"]))
 
 
+class _PinholeRig:
+    """Exact geometry for the parallax tests: a pinhole camera (y up -> v down) and the laser pivot `h` mm
+    above it, both at depth 0 on x = 0; the beam follows calib.laser_aim_mm's model at any depth."""
+    def __init__(self, h=60.0, yc=140.0, board=400.0, f=1000.0, c=(640.0, 360.0)):
+        self.h, self.yc, self.yl, self.board, self.f, self.c = h, yc, yc + h, board, f, c
+        self.meta = {"source": "exact pinhole board map (test)"}
+
+    def cam_px(self, x, y, z):
+        return self.c[0] + self.f * x / z, self.c[1] - self.f * (y - self.yc) / z
+
+    def beam(self, pan, tilt, z):
+        p, t = math.radians(pan), math.radians(tilt)
+        return z * math.tan(p), self.yl + z * math.tan(t) / math.cos(p)
+
+    # the exact board-plane aim map (what tools/aim_calib.py fits on the rig)
+    def angles(self, u, v):
+        x = (u - self.c[0]) * self.board / self.f
+        y = self.yc - (v - self.c[1]) * self.board / self.f
+        p = math.atan(x / self.board)
+        return math.degrees(p), math.degrees(math.atan((y - self.yl) * math.cos(p) / self.board))
+
+    def pixel(self, pan, tilt):
+        return self.cam_px(*self.beam(pan, tilt, self.board), self.board)
+
+    def jacobian(self, u, v, eps=1e-3):
+        a = lambda du, dv: np.array(self.angles(u + du, v + dv))
+        return np.stack([(a(eps, 0) - a(-eps, 0)) / (2 * eps), (a(0, eps) - a(0, -eps)) / (2 * eps)], axis=1)
+
+
+def test_parallax_drop_from_the_rig_geometry():
+    assert abs(AM.parallax_drop_mm(60.0, 300.0, 400.0) - 20.0) < 1e-12           # h (D / Z - 1)
+    assert AM.parallax_drop_mm(0.0, 300.0, 400.0) == 0.0
+    assert abs(AM.parallax_drop_mm() - AM.LASER_ABOVE_CAMERA_MM * (AM.LASER_TO_BOARD_MM / AM.BALL_TO_LASER_MM - 1)) < 1e-12
+    for p, t in ((0.0, 0.0), (20.0, -15.0), (-24.0, 6.0)):                       # the tilt shift moves the board point
+        y0 = AM.laser_aim_mm(p, t)[1]
+        y1 = AM.laser_aim_mm(p, AM.tilt_for_board_drop(p, t, 20.0))[1]
+        assert abs((y0 - y1) - 20.0) < 1e-9, (p, t, y0 - y1)
+        assert abs(AM.tilt_for_board_drop(p, AM.tilt_for_board_drop(p, t, 20.0), -20.0) - t) < 1e-9
+
+
+def test_ball_plane_aim_puts_the_beam_through_the_ball():
+    """Sweep the ball plane (z = 300 mm) over the work area: the beam from BallPlaneAim.angles passes through
+    the ball the camera sees; the board map alone misses by h / 4 = 15 mm (the positive control)."""
+    rig = _PinholeRig(h=60.0)
+    z = 300.0
+    ba = AM.BallPlaneAim(rig, AM.parallax_drop_mm(rig.h, z, rig.board))
+    n = 0
+    for x in np.arange(-150.0, 151.0, 25.0):
+        for y in np.arange(60.0, 241.0, 20.0):
+            u, v = rig.cam_px(x, y, z)
+            bx, by = rig.beam(*ba.angles(u, v), z)
+            assert math.hypot(bx - x, by - y) < 1e-6, (x, y, bx, by)
+            rx, ry = rig.beam(*rig.angles(u, v), z)                        # no correction
+            assert abs(math.hypot(rx - x, ry - y) - rig.h / 4) < 1e-6, (x, y, rx, ry)
+            assert np.allclose(ba.pixel(*ba.angles(u, v)), (u, v), atol=1e-6)  # where the spot on the ball is seen
+            n += 1
+    assert n == 13 * 10
+    assert ba.meta["parallax"]["drop_mm"] == ba.drop_mm and ba.meta["source"] == rig.meta["source"]
+
+
+def test_ball_plane_aim_jacobian_matches_finite_differences():
+    rig = _PinholeRig(h=60.0)
+    ba = AM.BallPlaneAim(rig, 20.0)
+    for u, v in ((640.0, 360.0), (200.0, 600.0), (1100.0, 150.0)):
+        eps = 1e-3
+        a = lambda du, dv: np.array(ba.angles(u + du, v + dv))
+        jn = np.stack([(a(eps, 0) - a(-eps, 0)) / (2 * eps), (a(0, eps) - a(0, -eps)) / (2 * eps)], axis=1)
+        assert np.allclose(ba.jacobian(u, v), jn, rtol=1e-5, atol=1e-8), (u, v)
+    zero = AM.BallPlaneAim(rig, 0.0)                                           # drop 0 = the board map itself
+    assert np.allclose(zero.angles(300.0, 200.0), rig.angles(300.0, 200.0))
+    assert np.allclose(zero.jacobian(300.0, 200.0), rig.jacobian(300.0, 200.0))
+
+
 if __name__ == "__main__":
     _runner.run(globals())
