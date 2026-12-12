@@ -35,7 +35,8 @@ def add_camera_args(p) -> None:
     p.add_argument("--seconds", type=float, default=30.0, help="hard time limit of the run")
     p.add_argument("--hold", action="store_true", help="keep the last ch0 / ch1 pulse at the end (default: full OFF)")
     p.add_argument("--out", default=None, help="log folder (default logs/runs)")
-    p.add_argument("--sim-ball-path", choices=("circle", "fig8", "jerky"), default="circle")
+    p.add_argument("--sim-ball-path", choices=("circle", "fig8", "jerky", "edge"), default="circle",
+                   help="--fake only; edge = along the top of the image, beyond LASER_TILT_DEG (limit tests)")
 
 
 def check_camera_args(p, a) -> None:
@@ -53,6 +54,8 @@ def det_config(a) -> D.TargetConfig:
 def sim_path(name, w, h):
     if name == "fig8":
         return lambda t: (w / 2 + 170 * math.sin(2 * math.pi * t / 5), h / 2 + 80 * math.sin(4 * math.pi * t / 5))
+    if name == "edge":                     # tilt ~ +11 deg on the simulated rig: past LASER_TILT_DEG max 7
+        return lambda t: (w / 2 + 300 * math.sin(2 * math.pi * t / 4), 110 + 20 * math.cos(2 * math.pi * t / 4))
     if name == "jerky":
         def f(t):
             k, r = divmod(t, 1.2)
