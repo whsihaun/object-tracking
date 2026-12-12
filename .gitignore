@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.venv-train
 .pytest_cache/
 
 # Secrets and per-machine settings — never commit these
