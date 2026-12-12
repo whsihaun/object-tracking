@@ -26,6 +26,7 @@ from typing import Optional
 import numpy as np
 
 from src import kalman as K
+from src.track.config import TrackConfig
 
 FEATURES = ("du", "dv", "vu", "vv", "dt", "hit")   # du, dv, vu, vv in ball diameters (per s for v)
 
@@ -118,8 +119,9 @@ class Snapshot:
 
 
 class Predictor:
-    def __init__(self, mode: str, latency_s: float, model: Optional[GRUModel] = None, max_residual_ball: float = 0.5,
-                 max_z: float = 6.0, max_det_age_s: float = 0.25) -> None:
+    def __init__(self, mode: str, latency_s: float, model: Optional[GRUModel] = None,
+                 max_residual_ball: float = TrackConfig.learned_max_residual_ball,
+                 max_z: float = TrackConfig.learned_max_z, max_det_age_s: float = 0.25) -> None:
         if mode == "learned" and model is None:
             raise ValueError("mode learned needs a model file (--model)")
         self.mode, self.latency_s, self.model = mode, latency_s, model

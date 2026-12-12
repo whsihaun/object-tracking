@@ -47,7 +47,12 @@ class TrackConfig:
     spot_roi_px: int = 80
     mask_spot: bool = True
     # learned predictor fallback
-    learned_max_residual_ball: float = 0.5   # residual larger than this many ball diameters -> CA
+    # Residual larger than this many ball diameters -> CA. ASSUMED margin over a measurement (2026-12-12,
+    # models/pred.npz on the val run 2228 sweep_a_x2, |z| <= 6 samples): max |residual| 0.43 / 0.91 / 1.80 /
+    # 3.40 / 4.82 D at h = 20 / 50 / 80 / 120 / 150 ms (h_max of the model); 4.82 x 1.25 = 6.0. The earlier
+    # 0.5 sent 8.5 % / 33.6 % of the test run (2207 wide_x2) back to CA at h = 80 / 120 ms.
+    # train/evaluate.py and Predictor take their default from here.
+    learned_max_residual_ball: float = 6.0
     learned_max_z: float = 6.0               # normalised input outside +/- this -> CA
 
     def __post_init__(self) -> None:

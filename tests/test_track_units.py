@@ -480,14 +480,17 @@ def test_learned_adds_residual_and_falls_back():
         p.observe(t, (400.0, 300.0), 80.0, tr)
     (u, _), info = p.target(t + 0.01)
     assert info["src"] == "learned" and abs(u - (400 + 0.1 * 80)) < 0.5, (u, info)
-    pb = PR.Predictor("learned", 0.05, _tiny_model(bias=(2.0, 0.0)))   # implausible residual -> CA
-    tr2 = K.TargetTracker(KALMAN_PX)
-    for k in range(10):
-        t = 1 + k / 60
-        tr2.step(t, (400.0, 300.0))
-        pb.observe(t, (400.0, 300.0), 80.0, tr2)
-    (u2, _), info2 = pb.target(t + 0.01)
-    assert info2["src"] == "ca" and abs(u2 - 400) < 0.5 and pb.fallbacks == 1
+    gate = TrackConfig.learned_max_residual_ball                        # the default the Predictor takes
+    # just inside the gate -> used (2.0 D was cut by the old 0.5 gate); just past it -> implausible -> CA
+    for bias, src, want_u, want_fb in ((gate - 0.5, "learned", 400 + (gate - 0.5) * 80, 0), (gate + 0.5, "ca", 400, 1)):
+        pb = PR.Predictor("learned", 0.05, _tiny_model(bias=(bias, 0.0)))
+        tr2 = K.TargetTracker(KALMAN_PX)
+        for k in range(10):
+            t = 1 + k / 60
+            tr2.step(t, (400.0, 300.0))
+            pb.observe(t, (400.0, 300.0), 80.0, tr2)
+        (u2, _), info2 = pb.target(t + 0.01)
+        assert info2["src"] == src and abs(u2 - want_u) < 0.5 and pb.fallbacks == want_fb, (bias, u2, info2)
 
 
 def test_ff_target_goes_stale():

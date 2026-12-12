@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.sensing import calib as CAL              # noqa: E402
+from src.track.config import TrackConfig         # noqa: E402
 from src.track.predictor import GRUModel          # noqa: E402
 from train import dataset as DS                    # noqa: E402
 
@@ -33,8 +34,8 @@ def main(argv=None) -> int:
     ap.add_argument("--model", default=None)
     ap.add_argument("--h-ms", type=float, nargs="+", default=[20, 50, 80, 120])
     ap.add_argument("--window", type=int, default=16)
-    ap.add_argument("--max-z", type=float, default=6.0)
-    ap.add_argument("--max-residual-ball", type=float, default=0.5)
+    ap.add_argument("--max-z", type=float, default=TrackConfig.learned_max_z)
+    ap.add_argument("--max-residual-ball", type=float, default=TrackConfig.learned_max_residual_ball)
     ap.add_argument("--json", default=None)
     a = ap.parse_args(argv)
     paths = DS.find_logs(a.logs)
