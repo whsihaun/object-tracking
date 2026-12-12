@@ -23,9 +23,10 @@ from src.sensing import calib as CAL
 
 SPOT_BGR = (200, 210, 255)        # nearly white core, red rim below
 SPOT_RIM_BGR = (40, 40, 255)
+SIM_WIDTH, SIM_HEIGHT = 1280, 720   # the image size fake_aim_samples assumes
 
 
-def true_pixel(pan: float, tilt: float, w: int = 1280, h: int = 720) -> tuple:
+def true_pixel(pan: float, tilt: float, w: int = SIM_WIDTH, h: int = SIM_HEIGHT) -> tuple:
     """The simulated rig's angle -> pixel (mildly non-linear, tilt + = up = smaller v)."""
     return (w / 2 + 22.0 * pan + 0.08 * pan * pan + 0.05 * pan * tilt,
             h / 2 - 22.0 * tilt + 0.06 * tilt * tilt - 0.03 * pan * tilt)

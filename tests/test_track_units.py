@@ -106,6 +106,28 @@ def test_aim_map_sweep_whole_limit_box():
     assert bad_worst > 0.5, bad_worst
 
 
+def test_aim_map_problems_field_by_field():
+    import copy
+    cam = {"width": 1280, "height": 720, "sensor_mode": 4}
+    good = {"fake": False, "laser_calib": copy.deepcopy(CALIB), "camera": dict(cam)}
+    assert AM.aim_map_problems(good, fake=False, laser_calib=CALIB, camera=cam) == []
+    assert len(AM.aim_map_problems({}, fake=False, laser_calib=CALIB, camera=cam)) == 10      # every field missing
+    changes = [("fake", None, True)] + [("laser_calib", (ax, k), None) for ax in ("pan", "tilt")
+                                         for k in ("us_ref", "deg_ref", "us_per_deg")] + \
+              [("camera", k, None) for k in ("width", "height", "sensor_mode")]
+    for top, key, val in changes:                  # positive control: each of the 10 fields alone is caught
+        m = copy.deepcopy(good)
+        if top == "fake":
+            m["fake"] = val
+        elif top == "laser_calib":
+            m["laser_calib"][key[0]][key[1]] += 0.5
+        else:
+            m["camera"][key] = 640 if key != "sensor_mode" else 2
+        probs = AM.aim_map_problems(m, fake=False, laser_calib=CALIB, camera=cam)
+        assert len(probs) == 1, (top, key, probs)
+    assert AM.aim_map_problems(good, fake=True, laser_calib=CALIB, camera=cam)      # a real map in a --fake run
+
+
 def test_grid_serpentine_inside():
     g = CG.grid((-10, 10), (-5, 5), 3, 2)
     assert len(g) == 6 and g[0][0] < g[2][0] and g[3][0] > g[5][0]

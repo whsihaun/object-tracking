@@ -99,5 +99,40 @@ def test_aim_calib_fake_then_track_with_that_map():
     assert rc == 0 and n > 200 and e < 25, (out, e, n)
 
 
+def test_aim_calib_fake_never_writes_the_rig_map():
+    try:
+        aim_calib.parse_args(["--run-id", "x", "--fake", "--beam", "on"])        # --out-map default = hw/aim_map.json
+        raise AssertionError("--fake with the default --out-map accepted")
+    except SystemExit as e:
+        assert e.code == 2
+
+
+def test_aim_calib_unfinished_saves_no_map():
+    m = TMP / "aim_map_unfinished.json"
+    rc, out = _run(aim_calib, ["--run-id", "calshort", "--fake", "--beam", "on", "--out", str(TMP), "--out-map", str(m),
+                               "--pan", "-12", "12", "--tilt", "-8", "4", "--settle-s", "0.2", "--hold-s", "0.25",
+                               "--seconds", "20"])         # ~1.4 s a point (sim): ~14 of 29 points
+    s = _summary("calshort")
+    assert rc == 1 and not m.exists() and s["stop"] == "time", (rc, out)
+    assert isinstance(s["aim_map"], dict) and s["aim_map"]["fit_n"] >= 9, s["aim_map"]      # premise: it did fit
+    assert isinstance(s["aim_map"], dict) and s["aim_map"]["path"] is None and "not_saved" in s["aim_map"], s["aim_map"]
+
+
+def test_track_run_refuses_a_map_of_the_other_rig():
+    from src.sensing import calib as CAL
+    from src.track import rig as R
+    uv, ang = R.fake_aim_samples()
+    calib = CAL.load_laser_calib()
+    cam = {"width": 1280, "height": 720, "sensor_mode": None}
+    real = TMP / "aim_map_real.json"
+    CAL.AimMap.fit(uv, ang, {"fake": False, "laser_calib": calib, "camera": cam}).save(real)
+    rc, out, = _run(track_run, ["--run-id", "refused", "--fake", "--seconds", "2", "--out", str(TMP), "--aim-map", str(real)])
+    assert rc == 1 and "aim map refused" in out and not (TMP / "refused-ctrl-orin.csv").exists(), out
+    sim = TMP / "aim_map_sim.json"                 # the same map marked as made on the simulated rig: used
+    CAL.AimMap.fit(uv, ang, {"fake": True, "laser_calib": calib, "camera": cam}).save(sim)
+    rc, out, s = _sim("accepted", "--mode", "ff", "--aim-map", str(sim), seconds="2")
+    assert rc == 0 and s["frames"] > 50, out
+
+
 if __name__ == "__main__":
     _runner.run(globals())

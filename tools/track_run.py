@@ -74,7 +74,8 @@ def parse_args(argv=None):
     p.add_argument("--feedback", action="store_true")
     p.add_argument("--latency-ms", type=float, default=TrackConfig.latency_ms)
     p.add_argument("--model", default=None, help="learned predictor .npz (train/train.py)")
-    p.add_argument("--aim-map", default=str(AIM_MAP_PATH))
+    p.add_argument("--aim-map", default=None,
+                   help=f"default {AIM_MAP_PATH.relative_to(ROOT)} on the rig; with --fake the simulated rig's own map")
     p.add_argument("--kp", type=float, default=TrackConfig.kp)
     p.add_argument("--ki", type=float, default=TrackConfig.ki)
     p.add_argument("--kfb", type=float, default=TrackConfig.kfb)
@@ -100,6 +101,33 @@ def parse_args(argv=None):
     return a
 
 
+def run_camera(a) -> dict:
+    """The camera mode an aim map must have been made in (calib.AIM_MAP_CAMERA_KEYS)."""
+    return {"width": a.width, "height": a.height, "sensor_mode": a.sensor_mode}
+
+
+def load_aim_map(a, calib, out=print):
+    """The aim map for this run, or None (reason printed). --fake without --aim-map: the simulated rig's map
+    (never hw/aim_map.json). Any map is refused unless calib.aim_map_problems finds nothing: made on the same
+    kind of rig (fake / real), with the same hw/laser_calib.json and in the same camera mode."""
+    if a.aim_map is None and a.fake:
+        uv, ang = R.fake_aim_samples()
+        cam = {**run_camera(a), "width": R.SIM_WIDTH, "height": R.SIM_HEIGHT}
+        aim = AimMap.fit(uv, ang, {"source": "simulated rig true map (--fake)", "fake": True,
+                                   "laser_calib": calib, "camera": cam})
+    else:
+        path = a.aim_map if a.aim_map is not None else AIM_MAP_PATH
+        aim = AimMap.load(path)
+        if aim is None:
+            out(f"No {path}: run tools/aim_calib.py first.")
+            return None
+    problems = CAL.aim_map_problems(aim.meta, fake=a.fake, laser_calib=calib, camera=run_camera(a))
+    if problems:
+        out("aim map refused: " + "; ".join(problems))
+        return None
+    return aim
+
+
 def main(argv=None) -> int:
     a = parse_args(argv)
     cfg = TrackConfig(mode=a.mode, feedback=a.feedback, latency_ms=a.latency_ms, kp=a.kp, ki=a.ki, kfb=a.kfb,
@@ -108,12 +136,8 @@ def main(argv=None) -> int:
     if calib is None:
         print("No hw/laser_calib.json: run tools/laser_align.py first.")
         return 1
-    aim = AimMap.load(a.aim_map)
-    if aim is None and a.fake:
-        uv, ang = R.fake_aim_samples()
-        aim = AimMap.fit(uv, ang, {"source": "simulated rig true map (--fake)"})
+    aim = load_aim_map(a, calib)
     if aim is None:
-        print(f"No {a.aim_map}: run tools/aim_calib.py first.")
         return 1
     model = GRUModel.load(a.model) if a.model else None
     rig = None

@@ -12,7 +12,8 @@ The beam is switched only by the gate (ball tracked, aim point in the work area,
 the gate stays OFF or the spot is not seen is skipped. Spots inside the ball disk (+10 px) are dropped (the
 map is for the board plane). The median spot of each point with >= --min-spots is a pair with the angles of the pulses actually written
 (whole PCA9685 counts, ~0.44 deg each), not the requested ones.
-Grid pairs fit the map; check pairs give the off-grid residuals. Never overwrites --out-map unless --force.
+Grid pairs fit the map; check pairs give the off-grid residuals. Never overwrites --out-map unless --force;
+saves the map only when every point was visited; with --fake --out-map must be outside hw/.
 """
 
 from __future__ import annotations
@@ -112,6 +113,9 @@ def parse_args(argv=None):
         angle_limits(a.pan, a.tilt)
     except ValueError as e:
         p.error(str(e))
+    if a.fake and Path(a.out_map).resolve() == AIM_MAP_PATH.resolve():
+        p.error(f"--fake fits a map of the simulated rig: give --out-map outside {AIM_MAP_PATH.parent} "
+                "(the rig's tools would aim with it)")
     if Path(a.out_map).exists() and not a.force:
         p.error(f"{a.out_map} exists (use --force to replace it, or --out-map)")
     return a
@@ -171,16 +175,24 @@ def main(argv=None) -> int:
     summary["pairs"] = pairs
     gp = [q for q in pairs if q["kind"] == "grid" and q["uv"]]
     cp = [q for q in pairs if q["kind"] == "check" and q["uv"]]
-    ok_fit = False
+    # Saved only when every point was visited (not on Ctrl-C, an error or the --seconds limit): a map from
+    # part of the grid would extrapolate over the rest, and tools/track_run.py would use it without a word.
+    complete = summary.get("exit") == "normal" and summary.get("stop") == "policy done"
+    saved = False
     try:
         aim = AimMap.fit([q["uv"] for q in gp], [(q["pan"], q["tilt"]) for q in gp],
                          {"run_id": a.run_id, "created": time.strftime("%Y-%m-%d %H:%M"), "fake": a.fake,
-                          "laser_calib": calib, "plane": "board (spots on the ball dropped)"})
+                          "laser_calib": calib, "camera": {"width": a.width, "height": a.height, "sensor_mode": a.sensor_mode},
+                          "plane": "board (spots on the ball dropped)"})
         if cp:
             aim.meta.update(aim.residuals([q["uv"] for q in cp], [(q["pan"], q["tilt"]) for q in cp], "check"))
-        aim.save(a.out_map)
-        summary["aim_map"] = {"path": a.out_map, **aim.meta}
-        ok_fit = True
+        if complete:
+            aim.save(a.out_map)
+            saved = True
+            summary["aim_map"] = {"path": a.out_map, **aim.meta}
+        else:
+            summary["aim_map"] = {"path": None, "not_saved": f"the run did not visit every point (exit "
+                                  f"{summary.get('exit')}, stop {summary.get('stop')})", **aim.meta}
     except ValueError as e:
         summary["aim_map"] = f"not fitted: {e} ({len(gp)} grid pairs)"
     for lg in (log_cam, log_ctrl):
@@ -188,8 +200,10 @@ def main(argv=None) -> int:
             lg.close(summary)
     print(json.dumps({k: summary.get(k) for k in ("exit", "stop", "ch15_at_exit", "servo_at_exit", "errors")}, default=str))
     print(f"pairs: grid {len(gp)} / {sum(k == 'grid' for k in kinds)}, check {len(cp)} / {sum(k == 'check' for k in kinds)}")
-    print(f"aim map: {summary['aim_map'] if not ok_fit else {k: v for k, v in summary['aim_map'].items() if k.endswith(('_rms_px', '_rms_deg', '_n', 'path'))}}")
-    ok = ok_fit and summary.get("ch15_at_exit") == "OFF" and summary.get("exit") in ("normal", "interrupted")
+    am = summary["aim_map"]
+    print("aim map: " + (am if isinstance(am, str) else str({k: v for k, v in am.items()
+                                                            if k.endswith(("_rms_px", "_rms_deg", "_n", "path", "not_saved"))})))
+    ok = saved and summary.get("ch15_at_exit") == "OFF"
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1
 

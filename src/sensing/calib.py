@@ -232,3 +232,37 @@ class AimMap:
             return None
         d = json.loads(p.read_text())
         return cls(Poly2.from_json(d["to_angle"]), Poly2.from_json(d["to_pixel"]), d.get("meta", {}))
+
+
+AIM_MAP_CAMERA_KEYS = ("width", "height", "sensor_mode")
+
+
+def aim_map_problems(meta: dict, *, fake: bool, laser_calib: dict, camera: dict) -> list:
+    """Why an aim map must not be used for this run; [] = usable. Compared field by field (AGENTS.md 5-6),
+    10 fields: made on the simulated or the real rig (meta "fake"), with which laser calibration (meta
+    "laser_calib": us_ref / deg_ref / us_per_deg per axis, as make_laser_calib returns it: the map's angles
+    are relative to that boresight), and in which camera mode (meta "camera": width, height, sensor_mode:
+    its pixels belong to that image). A map without a field is refused (made before these checks)."""
+    out = []
+    if not isinstance(meta, dict):
+        return ["map meta is not a dict"]
+    if meta.get("fake") is not bool(fake):
+        out.append(f"map made {'on the simulated rig' if meta.get('fake') else 'on the real rig' if meta.get('fake') is False else 'without a fake flag'}"
+                   f", this run is {'--fake' if fake else 'on the real rig'}")
+    mc = meta.get("laser_calib")
+    for axis in AXES:
+        for key in ("us_ref", "deg_ref", "us_per_deg"):
+            try:
+                a, b = float(mc[axis][key]), float(laser_calib[axis][key])
+            except (TypeError, KeyError, ValueError):
+                out.append(f"laser_calib {axis}.{key}: missing in the map or in hw/laser_calib.json")
+                continue
+            if not abs(a - b) <= 1e-9:
+                out.append(f"laser_calib {axis}.{key}: map {a!r}, hw/laser_calib.json now {b!r} (re-run tools/aim_calib.py)")
+    cam = meta.get("camera")
+    for key in AIM_MAP_CAMERA_KEYS:
+        if not isinstance(cam, dict) or key not in cam:
+            out.append(f"camera.{key}: missing in the map")
+        elif cam[key] != camera.get(key):
+            out.append(f"camera.{key}: map {cam[key]!r}, this run {camera.get(key)!r}")
+    return out
