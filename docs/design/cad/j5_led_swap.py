@@ -91,8 +91,11 @@ STUBS = (("W8", "purple", "J5:j19", "W8 → J11 ch15 PWM 핀 (그대로)", -19),
          ("W7", "black", "J5:R-24", "W7 → T형 30 번 GND (그대로)", -24.9))
 
 
-def draw_j5_base(lay, title, sub, j5_wires=("W1", "W2", "W3", "W4", "W5", "W15"), routes=None, stubs=STUBS):
-    """J5 with its parts, the J10 YwRobot, the wires inside J5 and stubs of the wires that leave it."""
+def draw_j5_base(lay, title, sub, j5_wires=("W1", "W2", "W3", "W4", "W5", "W15"), routes=None, stubs=STUBS,
+                 q1_label_y=-17.6, before_wires=None):
+    """J5 with its parts, the J10 YwRobot, the wires inside J5 and stubs of the wires that leave it.
+    The LED parts (R6, LED) are drawn when the layout has them; before_wires(ax, x5) draws extra parts (e.g. the
+    laser module) before the wires are placed, so leads can end on their registered terminals."""
     boards = cb.boards_of(lay)
     uf = cb.build(lay)[0]
     b5 = boards["J5"]
@@ -118,18 +121,14 @@ def draw_j5_base(lay, title, sub, j5_wires=("W1", "W2", "W3", "W4", "W5", "W15")
     cb.draw_res(ax, "R1a", P["R1a"]["a"], P["R1a"]["b"], "R1a 220", (x5 + 6.0, -14.55), ha="center")
     cb.draw_res(ax, "R1b", P["R1b"]["a"], P["R1b"]["b"], "R1b 220", (x5 + 9.9, -14.55), ha="left", to=(x5 + 9.3, -16.3))
     cb.draw_res(ax, "R2", P["R2"]["a"], P["R2"]["b"], "R2 39k", (x5 + 2.4, -18.6), ha="right")
-    cb.draw_to92(ax, "Q1", P["Q1"], "Q1 MPS2222A\n평평한 면 → d 열\nC 15 · B 16 · E 17 행", (x5 - 5.6, -17.6),
+    cb.draw_to92(ax, "Q1", P["Q1"], "Q1 MPS2222A\n평평한 면 → d 열\nC 15 · B 16 · E 17 행", (x5 - 5.6, q1_label_y),
                  ha="right", to=(x5 + 1.1, -16.3))
-    # the new parts, on a yellow halo so they read as "added for this test"
-    ax.add_patch(cb.FancyBboxPatch((x5 - 4.1, -23.75), 7.0, 2.5, boxstyle="round,pad=0,rounding_size=0.4",
-                                   fc="#fff3b0", ec="#e0a800", lw=1.6, ls="--", alpha=0.6, zorder=1.3))
-    cb.draw_res(ax, "R6", P["R6"]["a"], P["R6"]["b"], "R6 220 Ω (새로)\n빨 빨 갈 금", (x5 - 5.6, -21.2), ha="right",
-                to=(x5 - 1.7, -22.0), value=R6_OHM)
-    cb.draw_led_top(ax, "LED", P["LED"]["A"], P["LED"]["K"])
-    cb.label(ax, x5 - 5.6, -25.0, "빨강 LED (새로)\n긴 다리 + → c22\n짧은 다리 − → c23\n(테두리 평평한 쪽 = −)", ha="right",
-             to=(x5 + 1.3, -22.9))
+    if "R6" in P:                     # the LED parts, on a yellow halo so they read as "added for this test"
+        _draw_led_parts(ax, P, x5)
     cb.draw_yw(ax, "J10", lay["yw"]["J10"], b5)
     cb.label(ax, x5 + 5.6, 2.1, "J10 점퍼: 왼쪽 5V · 오른쪽 3.3V · 버튼 = arm", fs=6.4, ha="center")
+    if before_wires:
+        before_wires(ax, x5)
     r = {"W1": dict(tags=(0.5,)), "W2": dict(tags=(0.5,)), "W3": dict(tags=(0.5,)), "W4": dict(tags=(0.5,)),
          "W5": dict(tags=(0.5,)),
          "W15": dict(via=[(x5 + x, y) for x, y in W15_ROUTE["via"]], tags=W15_ROUTE["tags"])}
@@ -140,6 +139,16 @@ def draw_j5_base(lay, title, sub, j5_wires=("W1", "W2", "W3", "W4", "W5", "W15")
         cb.draw_wire(ax, [p, (x5 + 18.2, y)], col, tag, ends=("pin", "none"), lw=3.2, tags_at=(0.55,))
         cb.T(ax, x5 + 18.6, y, text, fs=6.4, va="center")
     return fig, ax, boards, x5
+
+
+def _draw_led_parts(ax, P, x5):
+    ax.add_patch(cb.FancyBboxPatch((x5 - 4.1, -23.75), 7.0, 2.5, boxstyle="round,pad=0,rounding_size=0.4",
+                                   fc="#fff3b0", ec="#e0a800", lw=1.6, ls="--", alpha=0.6, zorder=1.3))
+    cb.draw_res(ax, "R6", P["R6"]["a"], P["R6"]["b"], "R6 220 Ω (새로)\n빨 빨 갈 금", (x5 - 5.6, -21.2), ha="right",
+                to=(x5 - 1.7, -22.0), value=R6_OHM)
+    cb.draw_led_top(ax, "LED", P["LED"]["A"], P["LED"]["K"])
+    cb.label(ax, x5 - 5.6, -25.0, "빨강 LED (새로)\n긴 다리 + → c22\n짧은 다리 − → c23\n(테두리 평평한 쪽 = −)", ha="right",
+             to=(x5 + 1.3, -22.9))
 
 
 def draw(lay, n_holes):
