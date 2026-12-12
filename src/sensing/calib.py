@@ -2,9 +2,11 @@
 
 So far: laser servo pulse [us] <-> laser angle (pan, tilt) [deg], from hw/laser_calib.json written by
 tools/laser_align.py; a ball-scale px -> mm (the 40 mm ball's own diameter in the image); and a
-provisional laser angle -> aim point on the board [mm] from the tape-measured rig geometry below.
-Still to come here: camera intrinsics / distortion, px <-> mm on the board, camera-laser parallax,
-and the measured mm -> laser angle map (docs/design/09 stages 2-3), which replaces laser_aim_mm.
+provisional laser angle -> aim point on the board [mm] from the tape-measured rig geometry below; and
+the aim map, image (u, v) [px] <-> laser angle (pan, tilt) [deg] on the board plane, from the stage-3
+laser grid (tools/aim_calib.py -> hw/aim_map.json). The safety gate still checks the work area with
+laser_aim_mm (angle -> board mm); the aim map has no mm.
+Still to come here: camera intrinsics / distortion, px <-> mm on the board, camera-laser parallax.
 
 Board frame (ASSUMED until D2 / docs/frames.md, same origin as hw/limits.py MOVER_BALL_AREA_MM):
 origin = centre of the board's bottom edge, x to the right and y up as seen from the camera / laser
@@ -21,12 +23,16 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass
 from pathlib import Path
+
+import numpy as np
 
 from hw import limits as L
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 LASER_CALIB_PATH = ROOT / "hw" / "laser_calib.json"
+AIM_MAP_PATH = ROOT / "hw" / "aim_map.json"
 DESIGN_US_PER_DEG = 2000.0 / 180.0          # MG90S 500..2500 us = 0..180 deg assumed (docs/design/03)
 AXES = ("pan", "tilt")
 
@@ -83,6 +89,17 @@ def ball_px_to_mm(px: float, diameter_px: float):
     return px * BALL_DIAMETER_MM / diameter_px
 
 
+def ball_px_to_mm_array(px, diameter_px) -> np.ndarray:
+    """ball_px_to_mm for arrays (train/evaluate.py): px (n,) or (n, k), diameter_px (n,) or (n, 1).
+    NaN where the diameter is not a positive finite number."""
+    d = np.asarray(diameter_px, float)
+    d = np.where(np.isfinite(d) & (d > 0), d, np.nan)
+    return np.asarray(px, float) * BALL_DIAMETER_MM / d
+
+
+HIT_RADIUS_MM = BALL_DIAMETER_MM / 2     # AGENTS.md section 0: a hit = within r = 20 mm (the ball radius)
+
+
 # --- provisional laser angle -> aim point on the board ---------------------------------------------
 # Tape-measured by the student (message on 2026-12-12; clock read 02:22 after it): laser to board 400 mm,
 # ball to laser 300 mm, board 300 x 500 mm. Board 500 wide x 300 tall, laser set on the board's centre
@@ -108,3 +125,110 @@ def laser_aim_mm(pan_deg, tilt_deg, pivot_xy=None, distance_mm=None):
         return None
     p, t = math.radians(pan_deg), math.radians(tilt_deg)
     return (pivot_xy[0] + d * math.tan(p), pivot_xy[1] + d * math.tan(t) / math.cos(p))
+
+
+# --- image (u, v) [px] <-> laser angle (pan, tilt) [deg]: the aim map ---------------------------------
+# Moved here from src/track/aim_map.py (2026-12-12, AGENTS.md 5-5 / section 8: conversions only here).
+# Fitted on the board plane by tools/aim_calib.py (laser grid -> detected spot, docs/design/17 section 3,
+# 07 section 2 item 3). Both directions are full quadratic polynomials fitted by least squares; inputs are
+# centred and scaled (u - u0) / s so the normal equations stay well conditioned. The Jacobian
+# d(pan, tilt)/d(u, v) of the forward map turns image errors into angle errors (P centering, spot feedback).
+MIN_PAIRS = 9          # 6 coefficients per output; ask for a margin
+
+
+def _terms(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    return np.stack([np.ones_like(a), a, b, a * a, a * b, b * b], axis=-1)
+
+
+@dataclass(frozen=True)
+class Poly2:
+    """out = T((x - c) / s) @ coef, x = (x0, x1), out = (y0, y1)."""
+    c: tuple
+    s: float
+    coef: np.ndarray        # (6, 2)
+
+    @classmethod
+    def fit(cls, x: np.ndarray, y: np.ndarray) -> "Poly2":
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        if x.ndim != 2 or x.shape[1] != 2 or y.shape != x.shape:
+            raise ValueError("x and y must be (n, 2) arrays")
+        if len(x) < MIN_PAIRS or not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+            raise ValueError(f"need >= {MIN_PAIRS} finite pairs, got {len(x)}")
+        c = x.mean(axis=0)
+        s = float(np.max(np.abs(x - c))) or 1.0
+        z = (x - c) / s
+        A = _terms(z[:, 0], z[:, 1])
+        if np.linalg.matrix_rank(A) < 6:
+            raise ValueError("the pairs do not span a 2-D quadratic (points on a line?)")
+        coef, *_ = np.linalg.lstsq(A, y, rcond=None)
+        return cls((float(c[0]), float(c[1])), s, coef)
+
+    def __call__(self, x0, x1):
+        a, b = (np.asarray(x0, float) - self.c[0]) / self.s, (np.asarray(x1, float) - self.c[1]) / self.s
+        out = _terms(a, b) @ self.coef
+        return out[..., 0], out[..., 1]
+
+    def jacobian(self, x0: float, x1: float) -> np.ndarray:
+        """[[dy0/dx0, dy0/dx1], [dy1/dx0, dy1/dx1]] at (x0, x1)."""
+        a, b = (x0 - self.c[0]) / self.s, (x1 - self.c[1]) / self.s
+        da = np.array([0, 1, 0, 2 * a, b, 0])
+        db = np.array([0, 0, 1, 0, a, 2 * b])
+        return np.stack([da @ self.coef, db @ self.coef], axis=1) / self.s
+
+    def to_json(self) -> dict:
+        return {"c": list(self.c), "s": self.s, "coef": self.coef.tolist()}
+
+    @classmethod
+    def from_json(cls, d: dict) -> "Poly2":
+        coef = np.asarray(d["coef"], float)
+        if coef.shape != (6, 2) or not np.all(np.isfinite(coef)):
+            raise ValueError("coef must be 6 x 2 finite numbers")
+        return cls((float(d["c"][0]), float(d["c"][1])), float(d["s"]), coef)
+
+
+@dataclass(frozen=True)
+class AimMap:
+    to_angle: Poly2         # (u, v) -> (pan, tilt)
+    to_pixel: Poly2         # (pan, tilt) -> (u, v)
+    meta: dict
+
+    @classmethod
+    def fit(cls, uv, angles, meta=None) -> "AimMap":
+        uv, angles = np.asarray(uv, float), np.asarray(angles, float)
+        m = cls(Poly2.fit(uv, angles), Poly2.fit(angles, uv), dict(meta or {}))
+        m.meta.update(m.residuals(uv, angles, "fit"))
+        return m
+
+    def angles(self, u: float, v: float) -> tuple:
+        p, t = self.to_angle(u, v)
+        return float(p), float(t)
+
+    def pixel(self, pan: float, tilt: float) -> tuple:
+        u, v = self.to_pixel(pan, tilt)
+        return float(u), float(v)
+
+    def jacobian(self, u: float, v: float) -> np.ndarray:
+        """d(pan, tilt) / d(u, v) [deg / px]."""
+        return self.to_angle.jacobian(u, v)
+
+    def residuals(self, uv, angles, name: str) -> dict:
+        uv, angles = np.asarray(uv, float), np.asarray(angles, float)
+        p, t = self.to_angle(uv[:, 0], uv[:, 1])
+        u, v = self.to_pixel(angles[:, 0], angles[:, 1])
+        deg = np.hypot(p - angles[:, 0], t - angles[:, 1])
+        px = np.hypot(u - uv[:, 0], v - uv[:, 1])
+        return {f"{name}_n": int(len(uv)), f"{name}_rms_deg": float(np.sqrt(np.mean(deg ** 2))),
+                f"{name}_max_deg": float(deg.max()), f"{name}_rms_px": float(np.sqrt(np.mean(px ** 2))),
+                f"{name}_max_px": float(px.max())}
+
+    def save(self, path=AIM_MAP_PATH) -> None:
+        Path(path).write_text(json.dumps({"to_angle": self.to_angle.to_json(), "to_pixel": self.to_pixel.to_json(),
+                                          "meta": self.meta}, indent=1))
+
+    @classmethod
+    def load(cls, path=AIM_MAP_PATH):
+        p = Path(path)
+        if not p.exists():
+            return None
+        d = json.loads(p.read_text())
+        return cls(Poly2.from_json(d["to_angle"]), Poly2.from_json(d["to_pixel"]), d.get("meta", {}))

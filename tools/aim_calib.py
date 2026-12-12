@@ -35,7 +35,8 @@ from src.logger import RunLogger                  # noqa: E402
 from src.sensing import calib as CAL              # noqa: E402
 from src.track import build as B                  # noqa: E402
 from src.track import runner as RU                # noqa: E402
-from src.track.aim_map import AIM_MAP_PATH, AimMap, check_points, grid  # noqa: E402
+from src.sensing.calib import AIM_MAP_PATH, AimMap  # noqa: E402
+from src.track.calib_grid import check_points, grid  # noqa: E402
 from src.track.config import TrackConfig          # noqa: E402
 from src.track.predictor import Predictor         # noqa: E402
 from src.track.servo_cmd import ServoCommander, angle_limits  # noqa: E402

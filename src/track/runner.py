@@ -212,7 +212,7 @@ class Runner:
             if d is not None:
                 err_px = math.hypot(spot.u - d.u, spot.v - d.v)
                 err_mm = CAL.ball_px_to_mm(err_px, d.diameter_px)
-                hit = err_px <= d.diameter_px / 2       # r = 20 mm = the ball radius (AGENTS.md section 0)
+                hit = err_mm is not None and err_mm <= CAL.HIT_RADIUS_MM    # r = 20 mm (AGENTS.md section 0)
                 self.stats["err_px"].append(err_px)
                 self.stats["err_mm"].append(err_mm)
                 self.stats["hits"] += hit

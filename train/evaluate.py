@@ -8,7 +8,7 @@ For each horizon h: RMS of truth(t_k + h) minus the prediction, over the same fr
   hold     the frame's own detection (no prediction)
   ca       the Kalman CA extrapolation by h
   learned  ca + GRU residual (only with --model; out-of-range inputs fall back to ca, as at run time)
-in px and in mm by the ball's own scale (40 mm / diameter px). n = samples used (identical for all three).
+in px and in mm by the ball's own scale (src/sensing/calib.ball_px_to_mm_array). n = samples used (identical for all three).
 """
 
 from __future__ import annotations
@@ -23,11 +23,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.sensing import calib as CAL              # noqa: E402
 from src.track.predictor import GRUModel          # noqa: E402
 from train import dataset as DS                    # noqa: E402
-
-BALL_MM = 40.0
-
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -53,7 +51,7 @@ def main(argv=None) -> int:
         out = {"h_ms": hm, "n": int(len(D))}
         for name, e in (("hold", d["E_none"]), ("ca", e_ca)):
             out[f"{name}_px"] = float(np.sqrt(np.mean(np.sum(e ** 2, 1))))
-            out[f"{name}_mm"] = float(np.sqrt(np.mean(np.sum((e / D * BALL_MM) ** 2, 1))))
+            out[f"{name}_mm"] = float(np.sqrt(np.mean(np.sum(CAL.ball_px_to_mm_array(e, D) ** 2, 1))))
         if g is not None:
             fb = 0
             res = np.zeros_like(d["Y"], dtype=np.float64)
@@ -68,7 +66,7 @@ def main(argv=None) -> int:
                 res[i] = r
             e_l = (d["Y"] - res) * D
             out["learned_px"] = float(np.sqrt(np.mean(np.sum(e_l ** 2, 1))))
-            out["learned_mm"] = float(np.sqrt(np.mean(np.sum((e_l / D * BALL_MM) ** 2, 1))))
+            out["learned_mm"] = float(np.sqrt(np.mean(np.sum(CAL.ball_px_to_mm_array(e_l, D) ** 2, 1))))
             out["learned_fallback"] = fb
         rows.append(out)
     cols = ["h_ms", "n", "hold_px", "ca_px"] + (["learned_px", "learned_fallback"] if g else []) + ["hold_mm", "ca_mm"] + (["learned_mm"] if g else [])

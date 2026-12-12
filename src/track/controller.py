@@ -15,7 +15,7 @@ from typing import Optional
 
 import numpy as np
 
-from src.track.aim_map import AimMap
+from src.sensing.calib import AimMap
 from src.track.config import TrackConfig
 
 

@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from src import kalman as K                       # noqa: E402
 from src import pca9685 as P                      # noqa: E402
-from src.track import aim_map as AM               # noqa: E402
+from src.sensing import calib as AM              # noqa: E402  (aim map lives in calib.py)
+from src.track import calib_grid as CG            # noqa: E402
 from src.track import predictor as PR             # noqa: E402
 from src.track import rig as R                    # noqa: E402
 from src.track import spot as SP                  # noqa: E402
@@ -80,8 +81,33 @@ def test_aim_map_save_load_and_bad_input():
         pass
 
 
+def _sweep_max_err_deg(m, n_pan=51, n_tilt=28):
+    from hw import limits as L
+    errs, signs_ok = [], True
+    for p in np.linspace(*L.LASER_PAN_DEG, n_pan):
+        for t in np.linspace(*L.LASER_TILT_DEG, n_tilt):
+            u, v = R.true_pixel(p, t)
+            pp, tt = m.angles(u, v)
+            errs.append(math.hypot(pp - p, tt - t))
+            J = m.jacobian(u, v)
+            signs_ok &= bool(J[0, 0] > 0 and J[1, 1] < 0)
+    return max(errs), signs_ok, len(errs)
+
+
+def test_aim_map_sweep_whole_limit_box():
+    """AGENTS.md 5-5: the moved conversion swept over the whole LASER_PAN_DEG x LASER_TILT_DEG box (simulated
+    rig). Bound 0.5 deg = 2 x the 0.253 deg seen 2026-12-12 with a 7 x 7 fit; positive control: a map with
+    pan and tilt swapped must fail it."""
+    from hw import limits as L
+    uv, ang = R.fake_aim_samples(pan=L.LASER_PAN_DEG, tilt=L.LASER_TILT_DEG, n=7)
+    worst, signs_ok, n = _sweep_max_err_deg(AM.AimMap.fit(uv, ang))
+    assert n > 1000 and worst < 0.5 and signs_ok, (n, worst, signs_ok)
+    bad_worst, _, _ = _sweep_max_err_deg(AM.AimMap.fit(uv, ang[:, ::-1]))
+    assert bad_worst > 0.5, bad_worst
+
+
 def test_grid_serpentine_inside():
-    g = AM.grid((-10, 10), (-5, 5), 3, 2)
+    g = CG.grid((-10, 10), (-5, 5), 3, 2)
     assert len(g) == 6 and g[0][0] < g[2][0] and g[3][0] > g[5][0]
     assert all(-9 <= p <= 9 and -4 <= t <= 4 for p, t in g)
 

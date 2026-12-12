@@ -34,7 +34,7 @@ from src.sensing import calib as CAL              # noqa: E402
 from src.track import build as B                  # noqa: E402
 from src.track import rig as R                    # noqa: E402
 from src.track import runner as RU                # noqa: E402
-from src.track.aim_map import AIM_MAP_PATH, AimMap  # noqa: E402
+from src.sensing.calib import AIM_MAP_PATH, AimMap  # noqa: E402
 from src.track.config import MODES, TrackConfig, check_ramp_limits  # noqa: E402
 from src.track.controller import Controller       # noqa: E402
 from src.track.predictor import GRUModel, Predictor  # noqa: E402
