@@ -296,8 +296,15 @@ class PCA9685LaserSwitch(LaserOutput):
     def _read(self, reg: int) -> int:
         return self.bus.read_byte_data(self.address, reg)
 
-    def state(self) -> dict:
-        """ch15 as the chip has it (read only)."""
+    def state(self, block: bool = False) -> dict:
+        """ch15 as the chip has it (read only). Default: four byte reads (no auto-increment needed).
+        block=True: one auto-increment block read, only for a caller that has just read MODE1 with AI
+        set (PCA9685Reader.snapshot): without AI every byte would repeat LED15_ON_L."""
+        if block:
+            regs = list(self.bus.read_i2c_block_data(self.address, self.base, 4))
+            if len(regs) != 4:
+                raise PCA9685Error(f"ch{LASER_CH} block read returned {len(regs)} bytes, expected 4")
+            return decode_channel(regs)
         return decode_channel([self._read(self.base + i) for i in range(4)])
 
     def _off(self) -> None:
@@ -340,10 +347,26 @@ class PCA9685LaserSwitch(LaserOutput):
         self._off()
 
 
+SMBUS_BLOCK_MAX = 32        # smbus2 / Linux I2C_SMBUS_BLOCK_MAX: longest block read
+
+
+def bus_runtime_pm(bus: int = BUS, devices: str = "/sys/bus/i2c/devices"):
+    """The I2C controller's runtime power management setting (power/control of the controller that owns
+    bus `bus`): "on" keeps the controller awake; "auto" lets it suspend after each transfer and wake for
+    the next. On the Orin bus 7 with "auto", some single transfers took 3..5 ms longer while the camera
+    ran (read-only probe runs, 2026-12-12). None if the file cannot be read."""
+    try:
+        return ((Path(devices) / f"i2c-{bus}").resolve().parent / "power" / "control").read_text().strip()
+    except OSError:
+        return None
+
+
 class PCA9685Reader:
     """Read-only view of the chip for a process that only watches it (tools/laser_gate_run.py): the held
     servo pulses of ch0 / ch1 and whether the chip is awake at the servo prescale. It has no write path
-    at all; byte reads only (no auto-increment needed)."""
+    at all. awake() / held_pulse_us(): byte reads (no auto-increment needed). snapshot(): the same view
+    in two transfers (auto-increment block read + PRE_SCALE), for the 100 Hz control tick: each transfer
+    can be delayed, so fewer transfers per tick means fewer late ticks."""
 
     def __init__(self, bus, address: int = ADDRESS, freq_hz: float = SERVO_FREQ_HZ, osc_hz: float = OSC_HZ) -> None:
         self.bus, self.address = bus, address
@@ -358,19 +381,48 @@ class PCA9685Reader:
         return (not self.read(MODE1) & MODE1_SLEEP and self.read(PRE_SCALE) == self.prescale
                 and not self.read(MODE2) & MODE2_INVRT)
 
-    def held_pulse_us(self, ch: int):
-        """The plain servo pulse ch holds (ON = 0, OFF = counts, no full bits) in us, else None."""
-        st = decode_channel([self.read(led_reg(ch) + i) for i in range(4)])
+    def _pulse_us(self, st: dict):
         if st["full_on"] or st["full_off"] or st["on"] != 0 or st["off"] == 0:
             return None
         return st["off"] * self.tick_us
+
+    def held_pulse_us(self, ch: int):
+        """The plain servo pulse ch holds (ON = 0, OFF = counts, no full bits) in us, else None."""
+        return self._pulse_us(decode_channel([self.read(led_reg(ch) + i) for i in range(4)]))
+
+    def snapshot(self, channels=(PAN_CH, TILT_CH)) -> dict:
+        """awake() and held_pulse_us() of `channels` in two transfers: one auto-increment block read
+        from MODE1 through the last LEDn register of the highest channel, then PRE_SCALE.
+
+        MODE1 is the first byte, so it is right with or without auto-increment. Without MODE1 AI every
+        other byte would repeat MODE1, so then nothing else is trusted: ai False, awake False, no
+        pulses (the laser gate stays OFF). Both drivers here always write MODE1 with AI set
+        (MODE1_ASLEEP / MODE1_AWAKE), so AI is clear only on a chip no driver has started.
+        Returns {"ai", "awake", "pulses": {ch: us or None}, "mode1"}."""
+        n = led_reg(max(channels)) + 4
+        if n > SMBUS_BLOCK_MAX:
+            raise ValueError(f"channels {tuple(channels)} need a {n}-byte block read (max {SMBUS_BLOCK_MAX})")
+        regs = list(self.bus.read_i2c_block_data(self.address, MODE1, n))
+        if len(regs) != n:
+            raise PCA9685Error(f"block read returned {len(regs)} bytes, expected {n}")
+        mode1 = regs[MODE1]
+        none = {ch: None for ch in channels}
+        if not mode1 & MODE1_AI:
+            return {"ai": False, "awake": False, "pulses": none, "mode1": mode1}
+        awake = bool(not mode1 & MODE1_SLEEP and not regs[MODE2] & MODE2_INVRT
+                     and self.read(PRE_SCALE) == self.prescale)
+        pulses = {ch: self._pulse_us(decode_channel(regs[led_reg(ch):led_reg(ch) + 4])) for ch in channels} \
+            if awake else none
+        return {"ai": True, "awake": awake, "pulses": pulses, "mode1": mode1}
 
 class FakeBus:
     """In-memory PCA9685 register file for tests and --dry-run (same calls as smbus2.SMBus).
 
     Power-on values from the datasheet: MODE1 0x11, MODE2 0x04, PRE_SCALE 0x1E, every LEDn_OFF_H 0x10
     (full OFF). Modelled rules: PRE_SCALE is written only while SLEEP is set; a block write without
-    MODE1 AI puts every byte into the first register. Every write is recorded in `writes`.
+    MODE1 AI puts every byte into the first register, and a block read without AI returns the first
+    register for every byte. Every write is recorded in `writes`; `transfers` counts bus transfers
+    (one per byte read / write, one per block read / write).
     Fault switches for positive controls: drop_writes (registers whose writes are lost),
     corrupt_reads (registers whose reads come back changed) and ff_reads (registers that read 0xFF,
     as ch1 and MODE1 did on 2026-12-10 14:56). EXTCLK is modelled as sticky once written while asleep.
@@ -386,6 +438,7 @@ class FakeBus:
         self.drop_writes: set[int] = set()
         self.corrupt_reads: set[int] = set()
         self.ff_reads: set[int] = set()
+        self.transfers = 0
         self.closed = False
 
     def _addr(self, addr: int) -> None:
@@ -407,20 +460,34 @@ class FakeBus:
 
     def write_byte_data(self, addr: int, reg: int, value: int) -> None:
         self._addr(addr)
+        self.transfers += 1
         self._store(reg, value)
 
     def write_i2c_block_data(self, addr: int, reg: int, data) -> None:
         self._addr(addr)
+        self.transfers += 1
         ai = bool(self.regs[MODE1] & MODE1_AI)
         for i, value in enumerate(data):
             self._store(reg + i if ai else reg, value)
 
-    def read_byte_data(self, addr: int, reg: int) -> int:
-        self._addr(addr)
+    def _load(self, reg: int) -> int:
         if reg in self.ff_reads:
             return 0xFF
         value = self.regs[reg]
         return value ^ 0x01 if reg in self.corrupt_reads else value
+
+    def read_byte_data(self, addr: int, reg: int) -> int:
+        self._addr(addr)
+        self.transfers += 1
+        return self._load(reg)
+
+    def read_i2c_block_data(self, addr: int, reg: int, length: int) -> list:
+        self._addr(addr)
+        if not 1 <= length <= SMBUS_BLOCK_MAX:
+            raise ValueError(f"block read length {length} outside 1..{SMBUS_BLOCK_MAX}")
+        self.transfers += 1
+        ai = bool(self.regs[MODE1] & MODE1_AI)
+        return [self._load(reg + i if ai else reg) for i in range(length)]
 
     def close(self) -> None:
         self.closed = True

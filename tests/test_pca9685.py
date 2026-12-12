@@ -536,6 +536,89 @@ def test_tool_read_back_failure_stops_mid_glide():
     assert lines[-1] == "RESULT FAIL" and bus.regs[P.MODE1] & P.MODE1_SLEEP
 
 
+def awake_chip(pan_counts=456, tilt_counts=320):
+    """A FakeBus the way a laser servo driver leaves it: awake (MODE1 0x21, AI set), servo prescale,
+    ch0 / ch1 holding plain pulses, ch15 full OFF."""
+    bus = P.FakeBus()
+    reader = P.PCA9685Reader(bus)
+    bus.regs[P.MODE1], bus.regs[P.MODE2], bus.regs[P.PRE_SCALE] = P.MODE1_AWAKE, 0x04, reader.prescale
+    for ch, c in ((P.PAN_CH, pan_counts), (P.TILT_CH, tilt_counts)):
+        bus.regs[P.led_reg(ch):P.led_reg(ch) + 4] = [0, 0, c & 0xFF, c >> 8]
+    return bus, reader
+
+
+def test_fake_bus_block_read_follows_auto_increment():
+    # positive control of the fake itself: without AI the chip repeats the first register
+    bus, _ = awake_chip()
+    assert bus.read_i2c_block_data(P.ADDRESS, P.led_reg(0), 4) == [0, 0, 456 & 0xFF, 456 >> 8]
+    bus.regs[P.MODE1] = P.MODE1_ALLCALL                   # AI clear
+    assert bus.read_i2c_block_data(P.ADDRESS, P.led_reg(0) + 2, 4) == [456 & 0xFF] * 4
+    raises(ValueError, bus.read_i2c_block_data, P.ADDRESS, 0, 33)
+    raises(OSError, bus.read_i2c_block_data, 0x41, 0, 4)
+
+
+def test_snapshot_matches_the_byte_reads_in_every_chip_state():
+    cases = {
+        "awake, two pulses": lambda b, r: None,
+        "asleep": lambda b, r: b.regs.__setitem__(P.MODE1, P.MODE1_ASLEEP),
+        "other prescale": lambda b, r: b.regs.__setitem__(P.PRE_SCALE, r.prescale + 1),
+        "output inverted": lambda b, r: b.regs.__setitem__(P.MODE2, 0x04 | P.MODE2_INVRT),
+        "pan full OFF": lambda b, r: b.regs.__setitem__(P.led_reg(0) + 3, P.FULL_BIT),
+        "tilt full ON": lambda b, r: b.regs.__setitem__(P.led_reg(1) + 1, P.FULL_BIT),
+        "pan ON count not 0": lambda b, r: b.regs.__setitem__(P.led_reg(0), 5),
+        "tilt OFF count 0": lambda b, r: b.regs.__setitem__(P.led_reg(1) + 2, 0) or b.regs.__setitem__(P.led_reg(1) + 3, 0),
+    }
+    fields = 0
+    for name, setup in cases.items():
+        bus, reader = awake_chip()
+        setup(bus, reader)
+        snap = reader.snapshot((P.PAN_CH, P.TILT_CH))
+        awake = reader.awake()
+        want = {ch: (reader.held_pulse_us(ch) if awake else None) for ch in (P.PAN_CH, P.TILT_CH)}
+        assert snap["ai"] and snap["awake"] == awake and snap["pulses"] == want, (name, snap, awake, want)
+        fields += 3
+    print(f"    {len(cases)} chip states, {fields} fields equal to the byte reads")
+
+
+def test_snapshot_trusts_nothing_without_auto_increment():
+    bus, reader = awake_chip()
+    bus.regs[P.MODE1] = P.MODE1_ALLCALL                   # awake, but AI clear
+    assert reader.awake() and reader.held_pulse_us(0) is not None      # byte reads still see the pulses
+    snap = reader.snapshot()
+    assert snap == {"ai": False, "awake": False, "pulses": {0: None, 1: None}, "mode1": P.MODE1_ALLCALL}, snap
+
+
+def test_snapshot_needs_two_transfers_and_the_switch_block_state_one():
+    bus, reader = awake_chip()
+    n0 = bus.transfers
+    reader.snapshot()
+    assert bus.transfers - n0 == 2, bus.transfers - n0
+    n0 = bus.transfers
+    reader.awake(), reader.held_pulse_us(0), reader.held_pulse_us(1)
+    assert bus.transfers - n0 == 11, bus.transfers - n0                 # the old way
+    sw = P.PCA9685LaserSwitch(bus)
+    for regs in ([0, 0, 0, P.FULL_BIT], [0, P.FULL_BIT, 0, 0], [0, P.FULL_BIT, 0, P.FULL_BIT], [0, 0, 7, 1]):
+        bus.regs[P.led_reg(15):P.led_reg(15) + 4] = regs
+        n0 = bus.transfers
+        blk = sw.state(block=True)
+        assert bus.transfers - n0 == 1 and blk == sw.state(), (regs, blk)
+    raises(ValueError, reader.snapshot, (0, 7))                      # 0x00..LED7 = 38 bytes > 32
+
+
+def test_bus_runtime_pm_reads_the_controller_setting():
+    root = Path(tempfile.mkdtemp())
+    ctrl = root / "platform" / "c250000.i2c"
+    (ctrl / "i2c-7").mkdir(parents=True)
+    (ctrl / "power").mkdir()
+    (ctrl / "power" / "control").write_text("auto\n")
+    (root / "devices").mkdir()
+    (root / "devices" / "i2c-7").symlink_to(ctrl / "i2c-7")
+    assert P.bus_runtime_pm(7, devices=str(root / "devices")) == "auto"
+    (ctrl / "power" / "control").write_text("on\n")
+    assert P.bus_runtime_pm(7, devices=str(root / "devices")) == "on"
+    assert P.bus_runtime_pm(8, devices=str(root / "devices")) is None
+
+
 def test_zz_preconditions():
     # AGENTS.md 5-4: a PASS means something only if the code under test really ran
     assert SEEN["commands"] > 0 and SEEN["bus_writes"] > 0 and SEEN["tool_runs"] > 0, SEEN
