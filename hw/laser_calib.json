@@ -4,14 +4,15 @@
  "note": "boresight_us = pulse with the laser square to the board (pan / tilt 0, by eye); direction = +1 if more pulse turns it right (pan) / up (tilt); slope = design until the stage-3 laser grid (src/sensing/calib.py)",
  "pan": {
   "boresight_us": 2227.05,
-  "direction": 1,
+  "direction": -1,
   "check_deg": 10.0,
   "pose": "the laser module points square to the board, left-right (not turned left or right)"
  },
  "tilt": {
   "boresight_us": 1561.29,
-  "direction": -1,
+  "direction": 1,
   "check_deg": 10.0,
   "pose": "the laser module points square to the board, up-down (level with the board's normal)"
- }
+ },
+ "correction": "2026-12-12 18:27: pan direction +1 -> -1, tilt direction -1 -> +1 (boresight pulses unchanged). Student's decision (\"그거 전부 반대로 뒤집으면 되잖아. 소프트웨어 뒤집기 진행해\"; \"B가 실제와 같음\" = the 180 deg turned image matches the rig). Evidence: aim calibration run 2026-12-12-1752-aimcal, camera at flip-method 0 (image turned 180 deg): its 7 real spots moved image-right with more pan pulse and image-down with more tilt pulse, i.e. on the rig left and up, against the 00:42 answers (right, down). Re-check with the camera: a narrow beam-on aim_calib run."
 }

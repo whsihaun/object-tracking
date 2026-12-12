@@ -24,10 +24,13 @@ STALL_TIMEOUT_S = 2.0
 # 200 mm above the board's bottom edge, 400 mm from the board (src/sensing/calib.py). Board frame:
 # origin at the bottom edge centre, x right, y up [mm]. Angles are about the hw/laser_calib.json
 # boresight (set by eye, design slope): the aim point is rough until the stage-3 grid, hence the margin.
-# Two layers: anywhere in the angle box the beam lands on the board (corners x -195 / +178, y 38..255 by
+# Two layers: anywhere in the angle box the beam lands on the board (corners x -178 / +195, y 38..255 by
 # calib.laser_aim_mm); the work area is the board inset by 50 mm (about 7 deg at 400 mm), checked on
 # the aim point. None would keep the laser OFF (reason "limits_unset").
-LASER_PAN_DEG = (-26.0, 24.0)     # [deg]; +24.6 is the servo end (2500 us) right of the 00:42 boresight
+LASER_PAN_DEG = (-24.0, 26.0)     # [deg]; -24.6 is the servo end (2500 us) left of the 00:42 boresight
+# Mirrored from (-26, 24) when the pan direction in hw/laser_calib.json was corrected (more pulse = left):
+# student's decision 2026-12-12 (clock read 18:27, "B가 실제와 같음" to "flip both directions and mirror
+# the pan box?"). The tilt box keeps its values: with the corrected tilt direction its max is up again.
 LASER_TILT_DEG = (-20.0, 7.0)     # [deg]; the low max keeps the beam below the board's top edge (y 300)
 LASER_WORK_AREA_MM = ((-200.0, 50.0), (200.0, 50.0), (200.0, 250.0), (-200.0, 250.0))   # board inset 50 mm
 # Safety gate thresholds: agent assumptions, not measured (plan approved by the student 2026-12-01).
