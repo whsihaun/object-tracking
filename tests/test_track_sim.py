@@ -111,12 +111,14 @@ def _check_gate_rows(rows):
 
 def test_angle_limits_hold_and_ch15_never_outside():
     """The ball runs along the top of the image (edge path): the tracker asks for tilt beyond LASER_TILT_DEG.
-    Premise (positive control): commands were clipped, the aim left the work area at the clipped edge and the
-    gate was ON elsewhere in the same run. The 'jerky' path used before never reached a limit (0 clipped ticks)."""
+    Premise: commands were clipped and the gate was ON in the same run. Since 2026-12-13 the servo stage also
+    cuts commands into the work area, so the aim never leaves it here (outside == 0; before, the clipped edge
+    aimed outside and the gate switched OFF there). The gate's own OFF outside the work area is tested with
+    that cut switched off (test_gate_off_when_the_aim_leaves_the_work_area)."""
     rc, out, s = _sim("lim", "--mode", "kf_lag", "--sim-ball-path", "edge", seconds="6")
     assert rc == 0, out
     clipped, outside, on = _check_gate_rows(_rows("lim"))
-    assert s["servo_clipped_ticks"] > 50 and clipped > 50 and outside > 10 and on > 10, (s["servo_clipped_ticks"], clipped, outside, on)
+    assert s["servo_clipped_ticks"] > 50 and clipped > 50 and outside == 0 and on > 10, (s["servo_clipped_ticks"], clipped, outside, on)
 
 
 def test_feedback_integral_held_while_clipped():
@@ -160,14 +162,28 @@ class _Schedule:
 
 def test_gate_off_when_the_aim_leaves_the_work_area():
     """Commands inside the angle box but with the aim point below the work area (pan 23, tilt -19.8:
-    calib.laser_aim_mm y ~ 44 mm < 50): ch15 must go OFF there for that reason, after being ON at (0, 0)."""
+    calib.laser_aim_mm y ~ 44 mm < 50): ch15 must go OFF there for that reason, after being ON at (0, 0).
+    The gate is the second layer: the servo stage's work-area cut (2026-12-13) is switched off here so the
+    command reaches it."""
     _direct("wa", lambda cfg, pred, aim, rig: _Schedule([(0.0, (0.0, 0.0)), (2.0, (23.0, -19.8))]), seconds=6,
-            args=("--mode", "kf_lag"))
+            args=("--mode", "kf_lag"), work_area_cut=False)
     rows = _rows("wa")
     clipped, outside, on = _check_gate_rows(rows)
     last = rows[-1]
     assert on > 20 and outside > 50 and clipped == 0, (on, outside, clipped)
     assert abs(float(last["pan_deg"]) - 23.0) < 1e-6 and abs(float(last["tilt_deg"]) + 19.8) < 1e-6, last
+
+
+def test_p_mode_keeps_the_laser_on_at_the_work_area_edge():
+    """Scout run 2026-12-13 00:55: P centering froze with the laser OFF once a clipped command aimed outside the
+    work area (no spot, so no correction, for the remaining 79 s). Edge path, mode p: with the servo stage's
+    work-area cut the laser stays ON; with the cut switched off (the old stage, positive control) the gate holds
+    it OFF most of the run (--fake runs 2026-12-13, clock read 02:16: ON 794 / 801 vs 81 / 800 ticks)."""
+    args = ("--mode", "p", "--sim-ball-path", "edge")
+    new, _, _ = _direct("pdl-new", _track_policy, seconds=8, args=args)
+    old, _, _ = _direct("pdl-old", _track_policy, seconds=8, args=args, work_area_cut=False)
+    assert new["control_on_ticks"] > 0.9 * new["control_ticks"], new
+    assert old["control_on_ticks"] < 0.3 * old["control_ticks"], old
 
 
 def test_aim_calib_fake_then_track_with_that_map():
@@ -182,8 +198,9 @@ def test_aim_calib_fake_then_track_with_that_map():
     assert rc == 0 and n > 200 and e < 25, (out, e, n)
 
 
-def _direct(run_id, make_policy, *, seconds, spot_lag_s=0.0, servo_dead_s=None, args=()):
+def _direct(run_id, make_policy, *, seconds, spot_lag_s=0.0, servo_dead_s=None, args=(), work_area_cut=True):
     """A --fake run through RU.Runner with the test's own policy / settings (what track_run.main wires up).
+    work_area_cut=False: the servo stage clips to the angle box only (to test the gate's own work-area OFF).
     Returns (runner summary, sim truth, rig close result)."""
     from src import safety as S
     from src.logger import RunLogger
@@ -204,6 +221,8 @@ def _direct(run_id, make_policy, *, seconds, spot_lag_s=0.0, servo_dead_s=None, 
         if servo_dead_s is not None:
             rig.backend.servo = ServoSim(dead_s=servo_dead_s)
         cmdr = ServoCommander(rig.servos, calib, rig.start_deg, cfg.max_speed_deg_s, cfg.max_acc_deg_s2, cfg.servo_write_hz)
+        if not work_area_cut:
+            cmdr.work_area = None
         pred = Predictor(cfg.mode, cfg.latency_ms / 1e3)
         policy = make_policy(cfg, pred, aim, rig)
         with S.LaserGuard(rig.gate):

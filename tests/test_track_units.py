@@ -268,7 +268,9 @@ def test_commander_clips_to_limits_and_writes_pulses():
     out = None
     for i in range(500):                         # 26 deg at <= 20 deg/s: ~1.4 s of 10 ms ticks
         out = c.step(i * 0.01, 0.01, (999.0, -999.0))
-    assert out["clipped"] and abs(out["pan_deg"] - L.LASER_PAN_DEG[1]) < 1e-6 and abs(out["tilt_deg"] - L.LASER_TILT_DEG[0]) < 1e-6
+    wa_tilt_lo = AM.work_area_angle_range(L.LASER_PAN_DEG[1], L.LASER_WORK_AREA_MM)[1][0]   # above the box's -20 at pan 26
+    assert wa_tilt_lo > L.LASER_TILT_DEG[0]
+    assert out["clipped"] and abs(out["pan_deg"] - L.LASER_PAN_DEG[1]) < 1e-6 and abs(out["tilt_deg"] - wa_tilt_lo) < 1e-6, out
     us = s.last_us[P.PAN_CH]
     assert abs(us - min(L.LASER_SERVO_FIRST_RUN_US[1], 2000 + 11.11 * L.LASER_PAN_DEG[1])) < 1.0
     assert c.writes <= 251                       # 50 Hz writes at 100 Hz ticks
@@ -309,6 +311,34 @@ def test_commander_never_faster_than_the_limit():
     v = np.diff([0.0] + pans) / 0.01
     assert v.max() > 0.9 * L.LASER_TRACK_MAX_SPEED_DEG_S, v.max()          # premise: the ramp reached the cap
     assert v.max() <= L.LASER_TRACK_MAX_SPEED_DEG_S + 1e-6, v.max()
+
+
+def test_commander_keeps_the_aim_inside_the_work_area():
+    """Every clipped command aims inside hw/limits.py LASER_WORK_AREA_MM (safety's own polygon test), and a
+    command already inside is not touched. The 2026-12-13 00:55 p-run command (15.31, -20) aimed at y 49.1:
+    the box alone lets it through (positive control), the work-area cut raises its tilt."""
+    from hw import limits as L
+    from src import safety as S
+    _, s = _servos()
+    c = ServoCommander(s, CALIB, (0.0, 0.0), L.LASER_TRACK_MAX_SPEED_DEG_S, L.LASER_TRACK_MAX_ACC_DEG_S2, 50.0)
+    n_cut = n_kept = 0
+    for pan in np.arange(-35.0, 35.1, 1.0):
+        for tilt in np.arange(-35.0, 15.1, 0.5):
+            (p, t), flags = c.clip((pan, tilt))
+            assert S._inside_polygon(AM.laser_aim_mm(p, t), L.LASER_WORK_AREA_MM), (pan, tilt, p, t)
+            box_inside = L.LASER_PAN_DEG[0] <= pan <= L.LASER_PAN_DEG[1] and L.LASER_TILT_DEG[0] <= tilt <= L.LASER_TILT_DEG[1]
+            (wplo, wphi), (wtlo, wthi) = AM.work_area_angle_range(pan, L.LASER_WORK_AREA_MM)
+            if box_inside and wplo <= pan <= wphi and wtlo <= tilt <= wthi:
+                assert (p, t) == (pan, tilt) and flags == (False, False), (pan, tilt, p, t)
+                n_kept += 1
+            else:
+                assert any(flags), (pan, tilt)
+                n_cut += 1
+    assert n_cut > 1000 and n_kept > 1000, (n_cut, n_kept)
+    box_only = (15.31, max(-20.0, L.LASER_TILT_DEG[0]))
+    assert not S._inside_polygon(AM.laser_aim_mm(*box_only), L.LASER_WORK_AREA_MM)     # the old cut: outside
+    (p, t), flags = c.clip((15.31, -22.7))
+    assert flags == (False, True) and t > -20.0 and S._inside_polygon(AM.laser_aim_mm(p, t), L.LASER_WORK_AREA_MM), (p, t)
 
 
 def test_narrow_range_inside_limits_only():

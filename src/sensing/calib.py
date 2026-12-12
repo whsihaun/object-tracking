@@ -128,6 +128,38 @@ def laser_aim_mm(pan_deg, tilt_deg, pivot_xy=None, distance_mm=None):
     return (pivot_xy[0] + d * math.tan(p), pivot_xy[1] + d * math.tan(t) / math.cos(p))
 
 
+# The servo stage keeps commands whose aim point (laser_aim_mm) lies inside the work area, this far in
+# (2026-12-13, student's approval 02:05 of "clip commands into the work area"): the gate counts a point on
+# the edge as outside, so a command clipped exactly onto the edge would switch the laser OFF. ASSUMED value.
+WORK_AREA_MARGIN_MM = 1.0
+
+
+def work_area_box(area) -> tuple:
+    """(x_min, x_max, y_min, y_max) [mm] of an axis-aligned rectangular work area; ValueError otherwise."""
+    pts = [(float(x), float(y)) for x, y in area]
+    xs, ys = sorted({x for x, _ in pts}), sorted({y for _, y in pts})
+    if len(pts) != 4 or len(xs) != 2 or len(ys) != 2 or {(x, y) for x in xs for y in ys} != set(pts):
+        raise ValueError(f"work area {area!r} is not an axis-aligned rectangle")
+    return xs[0], xs[1], ys[0], ys[1]
+
+
+def work_area_angle_range(pan_deg: float, area, margin_mm: float = WORK_AREA_MARGIN_MM, pivot_xy=None,
+                          distance_mm=None) -> tuple:
+    """((pan lo, hi), (tilt lo, hi) at this pan) [deg]: the commands whose laser_aim_mm point lies inside
+    the work area shrunk by margin_mm. Inverse of laser_aim_mm's model (x = x0 + D tan(pan),
+    y = y0 + D tan(tilt) / cos(pan)), the same model the safety gate checks (AGENTS.md section 8)."""
+    x0, y0 = LASER_PIVOT_XY_MM if pivot_xy is None else pivot_xy
+    d = LASER_TO_BOARD_MM if distance_mm is None else distance_mm
+    xa, xb, ya, yb = work_area_box(area)
+    xa, xb, ya, yb = xa + margin_mm, xb - margin_mm, ya + margin_mm, yb - margin_mm
+    if not (xa < xb and ya < yb):
+        raise ValueError(f"work area {area!r} is empty after a {margin_mm} mm margin")
+    deg = math.degrees
+    c = math.cos(math.radians(pan_deg))
+    return ((deg(math.atan((xa - x0) / d)), deg(math.atan((xb - x0) / d))),
+            (deg(math.atan((ya - y0) * c / d)), deg(math.atan((yb - y0) * c / d))))
+
+
 # --- image (u, v) [px] <-> laser angle (pan, tilt) [deg]: the aim map ---------------------------------
 # Moved here from src/track/aim_map.py (2026-12-12, AGENTS.md 5-5 / section 8: conversions only here).
 # Fitted on the board plane by tools/aim_calib.py (laser grid -> detected spot, docs/design/17 section 3,

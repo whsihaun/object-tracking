@@ -1,7 +1,11 @@
 """Laser pan / tilt servo commands for the tracking loop (docs/design/17 section 4).
 
-desired angles -> clip into hw/limits.py LASER_PAN_DEG / LASER_TILT_DEG, or a narrower box inside them
-(logged as clipped) -> speed / acceleration ramp, at most hw/limits.py LASER_TRACK_MAX_* (07 section 6, the Ruckig substitute: the speed that can still stop at the
+desired angles -> clip into hw/limits.py LASER_PAN_DEG / LASER_TILT_DEG, or a narrower box inside them,
+and then into the work area (hw/limits.py LASER_WORK_AREA_MM: the tilt range whose calib.laser_aim_mm point
+lies inside it at this pan, calib.WORK_AREA_MARGIN_MM in; the gate checks the same model), all logged as
+clipped. Without the work-area cut the box let the aim point leave the work area (pan 15.3, tilt -20 aims
+at y 49.1 < 50): the gate switched the laser OFF and P centering, which needs the spot, froze there
+(scout run 2026-12-13 00:55) -> speed / acceleration ramp, at most hw/limits.py LASER_TRACK_MAX_* (07 section 6, the Ruckig substitute: the speed that can still stop at the
 target, about sqrt(2 a |e|), capped at max_speed) -> src/sensing/calib.laser_us -> PCA9685Servos (which clips
 the pulse into LASER_SERVO_FIRST_RUN_US once more and reads every write back), at most servo_write_hz.
 The ramped angle is what the servo is told now; it is the angle the safety gate checks.
@@ -60,6 +64,7 @@ class ServoCommander:
         check_ramp_limits(max_speed, max_acc)          # hw/limits.py LASER_TRACK_MAX_*: never faster
         self.servos, self.calib = servos, calib
         self.limits = angle_limits() if limits is None else angle_limits(*limits)
+        self.work_area = L.LASER_WORK_AREA_MM          # None: no cut here (the gate keeps the laser OFF)
         self.pos = np.array(start_deg, float)
         self.vel = np.zeros(2)
         self.vmax, self.amax = max_speed, max_acc
@@ -79,13 +84,18 @@ class ServoCommander:
                      for axis, us in zip(AXES, self.last_us))
 
     def clip(self, desired) -> tuple:
-        """(angles inside the limits, per-axis clipped flags (pan, tilt))."""
-        out, flags = [], []
-        for i in range(2):
-            v, c = L.clamp(float(desired[i]), *self.limits[i], name=f"laser {AXES[i]}")
-            out.append(v)
-            flags.append(bool(c))
-        return np.array(out), tuple(flags)
+        """(angles inside the limits and the work area, per-axis clipped flags (pan, tilt)). Pan first, then
+        tilt inside the work area's tilt range at that pan; an empty range raises (the run stops, laser OFF)."""
+        (plo, phi), (tlo, thi) = self.limits
+        if self.work_area is not None:
+            (wplo, wphi), _ = CAL.work_area_angle_range(0.0, self.work_area)
+            plo, phi = max(plo, wplo), min(phi, wphi)
+        pan, cp = L.clamp(float(desired[0]), plo, phi, name="laser pan")
+        if self.work_area is not None:
+            _, (wtlo, wthi) = CAL.work_area_angle_range(pan, self.work_area)
+            tlo, thi = max(tlo, wtlo), min(thi, wthi)
+        tilt, ct = L.clamp(float(desired[1]), tlo, thi, name="laser tilt")
+        return np.array([pan, tilt]), (bool(cp), bool(ct))
 
     def step(self, now: float, dt: float, desired) -> dict:
         target, clipped_axes = self.clip(desired)
