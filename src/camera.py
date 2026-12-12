@@ -65,10 +65,22 @@ class Backend(ABC):
         pass
 
 
+# The IMX219 sits upside down on the rig: flip-method 2 (nvvidconv: rotate 180 deg) puts the board's top at
+# the image top and its right at the image right, as seen from the camera / laser side. Student's decision
+# 2026-12-12 (clock read 18:11; "180도가 맞음"). Seen in the flip-method 0 frames: the target mover's
+# shoulder block, at the board's bottom edge (docs/design/04), at the image top, and its two links at about
+# 145 / 119 deg from the image right after a 180 deg turn (read off one frame by eye), against the last
+# commanded 138 / 116 deg (run 2026-12-12-0115-mover-wide; a vertical flip alone gives 35 / 61 deg).
+# Logs before this change carry flip-method=0 in their pipeline string: their (u, v) are turned 180 deg
+# against later logs.
+RIG_FLIP_METHOD = 2
+
+
 def gstreamer_pipeline(*, width: int, height: int, fps: int, exposure_ns: int, gain: float,
-                       flip: int = 0, sensor_id: int = 0, sensor_mode: Optional[int] = None) -> str:
+                       flip: int = RIG_FLIP_METHOD, sensor_id: int = 0, sensor_mode: Optional[int] = None) -> str:
     """IMX219 pipeline: locked exposure / gain, white balance free until the backend locks it, and a
-    one-frame drop-old appsink. The source is named `src` and the sink `sink`."""
+    one-frame drop-old appsink. The source is named `src` and the sink `sink`. `flip` = nvvidconv
+    flip-method, RIG_FLIP_METHOD on the rig."""
     for name, v in (("width", width), ("height", height), ("fps", fps), ("exposure_ns", exposure_ns)):
         if not (isinstance(v, int) and not isinstance(v, bool) and v > 0):
             raise ValueError(f"{name} must be a positive int, got {v!r}")
@@ -196,6 +208,7 @@ class GStreamerBackend(Backend):
     PULL_TIMEOUT_S = 1.0
 
     def __init__(self, *, awb: AwbSettleConfig = AwbSettleConfig(), **pipeline_args) -> None:
+        pipeline_args.setdefault("flip", RIG_FLIP_METHOD)      # in the settings open() returns (AGENTS.md 4-4)
         self.pipeline = gstreamer_pipeline(**pipeline_args)
         self._args = dict(pipeline_args)
         self.awb = awb

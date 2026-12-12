@@ -124,6 +124,13 @@ def test_pipeline_locks_exposure_and_gain_and_starts_with_white_balance_free():
                  "drop=true", "max-buffers=1"):
         assert part in p, (part, p)
     assert "aelock=false" not in p and "awblock=true" not in p      # locked at runtime, after settling
+    assert C.RIG_FLIP_METHOD == 2 and "flip-method=2 " in p, p      # the rig camera is upside down (180 deg)
+    raw = C.gstreamer_pipeline(width=1280, height=720, fps=60, exposure_ns=2_000_000, gain=4.0, flip=0)
+    assert "flip-method=0 " in raw and "flip-method=2" not in raw, raw     # positive control: the value is used
+    b = C.GStreamerBackend(width=1280, height=720, fps=60, exposure_ns=2_000_000, gain=4.0)      # not opened
+    assert b._args["flip"] == C.RIG_FLIP_METHOD and "flip-method=2 " in b.pipeline     # reaches open()'s settings
+    b0 = C.GStreamerBackend(width=1280, height=720, fps=60, exposure_ns=2_000_000, gain=4.0, flip=0)
+    assert b0._args["flip"] == 0 and "flip-method=0 " in b0.pipeline
     bad = [dict(exposure_ns=0), dict(exposure_ns=2.5e6), dict(fps=-60), dict(width=True), dict(gain=0.5),
            dict(gain=math.nan), dict(flip=9)]
     good = dict(width=1280, height=720, fps=60, exposure_ns=2_000_000, gain=4.0)

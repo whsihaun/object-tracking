@@ -182,7 +182,7 @@ def main(argv=None) -> int:
     try:
         aim = AimMap.fit([q["uv"] for q in gp], [(q["pan"], q["tilt"]) for q in gp],
                          {"run_id": a.run_id, "created": time.strftime("%Y-%m-%d %H:%M"), "fake": a.fake,
-                          "laser_calib": calib, "camera": {"width": a.width, "height": a.height, "sensor_mode": a.sensor_mode},
+                          "laser_calib": calib, "camera": B.camera_mode(a),
                           "plane": "board (spots on the ball dropped)"})
         if cp:
             aim.meta.update(aim.residuals([q["uv"] for q in cp], [(q["pan"], q["tilt"]) for q in cp], "check"))

@@ -46,6 +46,13 @@ def check_camera_args(p, a) -> None:
         p.error("--seconds must be in (0, 600]")
 
 
+def camera_mode(a) -> dict:
+    """The camera mode an aim map is made in and checked against (calib.AIM_MAP_CAMERA_KEYS): its pixels
+    belong to that image. flip = the rig camera's nvvidconv flip-method; None on the simulated rig."""
+    return {"width": a.width, "height": a.height, "sensor_mode": a.sensor_mode,
+            "flip": None if a.fake else C.RIG_FLIP_METHOD}
+
+
 def det_config(a) -> D.TargetConfig:
     return D.TargetConfig(hsv_low=tuple(a.hsv_low), hsv_high=tuple(a.hsv_high), min_area_px=a.min_area,
                           max_area_px=a.max_area, min_circularity=a.min_circularity, min_solidity=a.min_solidity)

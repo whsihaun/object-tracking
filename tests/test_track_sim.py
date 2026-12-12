@@ -249,7 +249,7 @@ def test_track_run_refuses_a_map_of_the_other_rig():
     from src.track import rig as R
     uv, ang = R.fake_aim_samples()
     calib = CAL.load_laser_calib()
-    cam = {"width": 1280, "height": 720, "sensor_mode": None}
+    cam = {"width": 1280, "height": 720, "sensor_mode": None, "flip": None}     # a --fake run's camera mode
     real = TMP / "aim_map_real.json"
     CAL.AimMap.fit(uv, ang, {"fake": False, "laser_calib": calib, "camera": cam}).save(real)
     rc, out, = _run(track_run, ["--run-id", "refused", "--fake", "--seconds", "2", "--out", str(TMP), "--aim-map", str(real)])

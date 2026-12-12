@@ -103,7 +103,7 @@ def parse_args(argv=None):
 
 def run_camera(a) -> dict:
     """The camera mode an aim map must have been made in (calib.AIM_MAP_CAMERA_KEYS)."""
-    return {"width": a.width, "height": a.height, "sensor_mode": a.sensor_mode}
+    return B.camera_mode(a)
 
 
 def load_aim_map(a, calib, out=print):

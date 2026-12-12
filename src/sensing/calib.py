@@ -234,15 +234,15 @@ class AimMap:
         return cls(Poly2.from_json(d["to_angle"]), Poly2.from_json(d["to_pixel"]), d.get("meta", {}))
 
 
-AIM_MAP_CAMERA_KEYS = ("width", "height", "sensor_mode")
+AIM_MAP_CAMERA_KEYS = ("width", "height", "sensor_mode", "flip")     # flip: nvvidconv flip-method (src/camera.py)
 
 
 def aim_map_problems(meta: dict, *, fake: bool, laser_calib: dict, camera: dict) -> list:
     """Why an aim map must not be used for this run; [] = usable. Compared field by field (AGENTS.md 5-6),
-    10 fields: made on the simulated or the real rig (meta "fake"), with which laser calibration (meta
+    11 fields: made on the simulated or the real rig (meta "fake"), with which laser calibration (meta
     "laser_calib": us_ref / deg_ref / us_per_deg per axis, as make_laser_calib returns it: the map's angles
-    are relative to that boresight), and in which camera mode (meta "camera": width, height, sensor_mode:
-    its pixels belong to that image). A map without a field is refused (made before these checks)."""
+    are relative to that boresight), and in which camera mode (meta "camera": width, height, sensor_mode,
+    flip: its pixels belong to that image). A map without a field is refused (made before these checks)."""
     out = []
     if not isinstance(meta, dict):
         return ["map meta is not a dict"]
