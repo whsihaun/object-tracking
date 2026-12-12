@@ -76,7 +76,7 @@ def test_jitter_and_processing_spikes_pass_but_fail_the_row_time_rule():
     assert code == 0 and "judged by frames" in out and "largest row-time gap" in out, out
     t = [r["t"] for r in camera_log()]
     assert max(b - a for a, b in zip(t, t[1:])) > 1.5 * P   # precondition: the old rule would call it VOID
-    code_old, out_old = check(p, extra=("--seq-col", "no_such_column"))
+    code_old, out_old = check(p, extra=("--seq-col", "no_such_column", "--gap-factor", "1.5"))
     assert code_old == 1 and "largest gap" in out_old, out_old
 
 
@@ -96,8 +96,21 @@ def test_non_camera_logs_keep_the_row_time_rule():
     rows = [{"t": round(i * 0.02, 4), "tick": i} for i in range(500)]
     code, out = check(write(rows), rate=50)
     assert code == 0 and "judged by frames" not in out, out
-    rows[300:] = [{"t": round(r["t"] + 0.015, 4), "tick": r["tick"]} for r in rows[300:]]   # one 35 ms gap
+    rows[300:] = [{"t": round(r["t"] + 0.02, 4), "tick": r["tick"]} for r in rows[300:]]    # one 40 ms gap: a lost sample
     code, out = check(write(rows), rate=50)
+    assert code == 1 and "largest gap" in out, out
+
+
+def test_one_slow_tick_passes_a_lost_tick_is_void():
+    """r6 (2026-12-13): at 100 Hz one tick 16 ms late (the scout runs' 15.3 / 16.0 ms) passes; a whole lost
+    tick (20 ms) is VOID, and so is the 16 ms tick under the old 1.5 factor (positive controls)."""
+    base = [{"t": round(i * 0.01, 4), "tick": i} for i in range(3000)]
+    for extra_s, want in ((0.006, 0), (0.010, 1)):
+        rows = base[:1500] + [{"t": round(r["t"] + extra_s, 4), "tick": r["tick"]} for r in base[1500:]]
+        code, out = check(write(rows), rate=100)
+        assert code == want, (extra_s, out)
+    code, out = check(write(rows[:0] + base[:1500] + [{"t": round(r["t"] + 0.006, 4), "tick": r["tick"]} for r in base[1500:]]),
+                      rate=100, extra=("--gap-factor", "1.5"))
     assert code == 1 and "largest gap" in out, out
     mover_like = [{"t": round(i * 0.02, 4), "tick": i, "frame_ts": "", "seq": ""} for i in range(100)]
     code, out = check(write(mover_like), rate=50)            # empty seq column: not a camera log
@@ -115,6 +128,13 @@ def test_rig_logs():
     assert code == 0 and "seq_steps_not_1=0" in out, out
     code, out = check(mover, rate=50)
     assert code == 0 and "judged by frames" not in out, out
+    slow = ROOT / "logs/runs/2026-12-13-0110-abl-kf_lag-s1-ctrl-orin.csv"      # one 15.3 ms gap: PASS under r6
+    lost = ROOT / "logs/runs/2026-12-13-0030-track-ff-parallax2-ctrl-orin.csv"  # one 20.3 ms gap: VOID
+    if slow.exists() and lost.exists():
+        code, out = check(slow, rate=100)
+        assert code == 0 and "max_gap=15.3ms" in out, out
+        code, out = check(lost, rate=100)
+        assert code == 1 and "largest gap 20.3 ms" in out, out
 
 
 def test_zz_preconditions():

@@ -4,7 +4,8 @@
 A log passes only if all of these hold:
   1. timestamps strictly increase
   2. sample count matches rate x duration (within --count-tol)
-  3. the largest gap between samples is below --gap-factor / rate
+  3. the largest gap between samples is below --gap-factor / rate (1.75: a whole lost sample makes
+     about 2x; AGENTS.md 4-5, r6 2026-12-13, was 1.5)
   4. if a tick column exists, ticks advance by exactly one per row
   5. no empty or non-numeric cell in the checked columns
 
@@ -41,8 +42,8 @@ def parse_args(argv=None):
     p.add_argument("--tick-col", default="tick", help="loop counter column, checked if present (default: tick)")
     p.add_argument("--count-tol", type=float, default=0.01,
                    help="allowed relative difference between actual and expected sample count (default: 0.01)")
-    p.add_argument("--gap-factor", type=float, default=1.5,
-                   help="largest allowed gap, in sample periods (default: 1.5)")
+    p.add_argument("--gap-factor", type=float, default=1.75,
+                   help="largest allowed gap, in sample periods (default: 1.75, AGENTS.md 4-5 r6)")
     p.add_argument("--seq-col", default="seq", help="camera frame counter; a non-empty one = camera log (default: seq)")
     p.add_argument("--frame-col", default="frame_ts", help="camera frame arrival time column (default: frame_ts)")
     p.add_argument("--frame-gap-factor", type=float, default=1.75,
