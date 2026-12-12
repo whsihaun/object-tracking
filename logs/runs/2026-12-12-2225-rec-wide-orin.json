@@ -1,0 +1,81 @@
+{
+  "run_id": "2026-12-12-2225-rec-wide",
+  "board": "jetson",
+  "csv": "2026-12-12-2225-rec-wide-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "seq",
+    "dropped",
+    "diameter_px",
+    "circularity",
+    "candidates"
+  ],
+  "start_wall": "2026-12-12 22:25:50 +0900",
+  "start_monotonic_s": 175911.815365721,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "9f2e6a353fe7dc71caf1358d1b3d7185208272f9",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 22:25:51 RAM 3143/7607MB (lfb 6x2MB) SWAP 1/3804MB (cached 0MB) CPU [14%@729,18%@729,22%@729,34%@729,14%@1728,25%@1728] GR3D_FREQ 0% cpu@54.625C soc2@53.75C soc0@53.406C gpu@54.843C tj@54.843C soc1@54.562C VDD_IN 7254mW/7254mW VDD_CPU_GPU_CV 1141mW/1141mW VDD_SOC 2676mW/2676mW",
+  "settings": {
+    "tool": "tools/vision_run.py",
+    "seconds": 85.0,
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=2 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "flip": 2,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 80,
+        "settle_s": 1.299507712974446,
+        "rg_first": 1.6475099419246229,
+        "bg_first": 0.7036888611963116,
+        "rg_at_lock": 1.1172579682173283,
+        "bg_at_lock": 1.013455803598891,
+        "change_at_lock": 0.018866878430752836
+      }
+    },
+    "frames_dir": null,
+    "save_every_s": null,
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    }
+  },
+  "status": "running"
+}

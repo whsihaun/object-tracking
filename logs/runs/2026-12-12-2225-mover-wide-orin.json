@@ -1,0 +1,115 @@
+{
+  "run_id": "2026-12-12-2225-mover-wide",
+  "board": "jetson",
+  "csv": "2026-12-12-2225-mover-wide-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "lower_deg",
+    "upper_deg",
+    "lower_us",
+    "upper_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-12 22:25:52 +0900",
+  "start_monotonic_s": 175913.424699662,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "9f2e6a353fe7dc71caf1358d1b3d7185208272f9",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 22:25:52 RAM 3173/7607MB (lfb 3x1MB) SWAP 1/3804MB (cached 0MB) CPU [30%@1651,68%@1651,47%@1651,34%@1651,33%@806,28%@806] GR3D_FREQ 0% cpu@55.281C soc2@54.031C soc0@53.437C gpu@54.906C tj@55.281C soc1@54.562C VDD_IN 8279mW/8279mW VDD_CPU_GPU_CV 1928mW/1928mW VDD_SOC 2759mW/2759mW",
+  "settings": {
+    "dry_run": false,
+    "pattern": "wide",
+    "pattern_values": [
+      110.0,
+      28,
+      12,
+      117.5,
+      40.5,
+      8,
+      3
+    ],
+    "scan": null,
+    "direction_checked": true,
+    "ranges_deg": [
+      [
+        70.0,
+        155.0
+      ],
+      [
+        70.0,
+        160.0
+      ]
+    ],
+    "pattern_box_deg": [
+      [
+        80.0,
+        140.0
+      ],
+      [
+        75.0,
+        160.0
+      ]
+    ],
+    "max_speed_deg_s": 120.0,
+    "glide_speed_deg_s": 30.0,
+    "dt_s": 0.02,
+    "channels": {
+      "lower": 12,
+      "upper": 13
+    },
+    "pulse_us_0_180": [
+      500,
+      2500
+    ],
+    "offsets_deg": {
+      "lower": 0.0,
+      "upper": 180.0
+    },
+    "calib_path": "/home/sihaun-jetson/object-tracking/mover/calib.json",
+    "calib": {
+      "lower": {
+        "q_ref": 180.0,
+        "us_ref": 2500.0,
+        "us_per_deg": 12.839555555555554,
+        "points": 2
+      },
+      "upper": {
+        "q_ref": 0.0,
+        "us_ref": 2388.89,
+        "us_per_deg": 12.345666666666666,
+        "points": 2
+      }
+    },
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": []
+    },
+    "adopted_us": {
+      "12": 1961.76,
+      "13": 2117.92
+    }
+  },
+  "status": "running"
+}
