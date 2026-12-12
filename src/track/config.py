@@ -40,7 +40,8 @@ class TrackConfig:
     i_max_deg: float = 4.0               # anti-windup clamp of the integral [deg]
     # Hold the integral on an axis whose ramp lags its target by more than this [deg] (or that is clipped).
     # Agent assumption (2026-12-12): above the ramp's own lag behind a target moving at the speed limit,
-    # v^2 / (2 a) = 20^2 / (2 * 200) = 1.0 deg; a larger lag means the servo is not following.
+    # v^2 / (2 a) = 20^2 / (2 * 200) = 1.0 deg then, 45^2 / (2 * 800) = 1.27 deg with the limits of
+    # 2026-12-13 (hw/limits.py); a larger lag means the servo is not following.
     i_freeze_lag_deg: float = 1.5
     spot_max_age_s: float = 0.1          # spot older than this -> no feedback this tick
     # spot detector

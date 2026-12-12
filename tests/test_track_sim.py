@@ -42,7 +42,7 @@ def _sim(run_id, *extra, seconds="6"):
     return rc, out, _summary(run_id)
 
 
-# The servos start at pan = tilt = 0 and slew to the ball at <= LASER_TRACK_MAX_SPEED_DEG_S (20 deg/s): with
+# The servos start at pan = tilt = 0 and slew to the ball at <= LASER_TRACK_MAX_SPEED_DEG_S (20 deg/s then): with
 # the laser already ON that start dominates a whole-run RMS (--fake runs 2026-12-12, clock read 17:10: 0-0.5 s ~90 px, after 1.5 s
 # 7.5 px kf_lag + feedback). The tracking comparisons below use the frames after SETTLE_S only.
 SETTLE_S = 1.5

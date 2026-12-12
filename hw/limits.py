@@ -78,8 +78,13 @@ LASER_PATTERN_DURATION_S = 60.0
 # Acceleration: agent assumption (full speed in 0.1 s), for the student to confirm.
 # MG90S datasheet 0.1 s / 60 deg at 4.8 V (~600 deg/s, docs/design/03), not measured on the rig; 07
 # section 6: once stage 2 measures the servo, start at 70-80 % of it. Widening is the student's call.
-LASER_TRACK_MAX_SPEED_DEG_S = 20.0
-LASER_TRACK_MAX_ACC_DEG_S2 = 200.0
+# Widened 20 -> 45 deg/s and 200 -> 800 deg/s^2: student's decision 2026-12-13 (「추천대로 45로 올려」,
+# clock read 00:32). Basis (agent's recommendation): the angular speed the 14 mover recordings of
+# 2026-12-12 ask of the laser (ball pixel -> calib.BallPlaneAim) has max 41.6 deg/s (sweep_a_x2; 20 deg/s
+# was exceeded 19-25 % of the time in wide_x2 / full_10s / sweep_a_x2), and acceleration p95 690 deg/s^2
+# in the fastest pattern (a second difference, noise included). Angle box and work area unchanged.
+LASER_TRACK_MAX_SPEED_DEG_S = 45.0
+LASER_TRACK_MAX_ACC_DEG_S2 = 800.0
 
 # --- PCA9685 #1 channel owners (Jetson, I2C bus 7, 0x40) -----------------------------------------
 # One chip, two processes (laser and target mover). Each process writes only the LEDn registers of
