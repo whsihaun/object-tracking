@@ -151,15 +151,55 @@ def _servos():
 def test_commander_clips_to_limits_and_writes_pulses():
     from hw import limits as L
     bus, s = _servos()
-    c = ServoCommander(s, CALIB, (0.0, 0.0), 1e6, 1e9, 50.0)
+    c = ServoCommander(s, CALIB, (0.0, 0.0), L.LASER_TRACK_MAX_SPEED_DEG_S, L.LASER_TRACK_MAX_ACC_DEG_S2, 50.0)
     out = None
-    for i in range(200):
+    for i in range(500):                         # 26 deg at <= 20 deg/s: ~1.4 s of 10 ms ticks
         out = c.step(i * 0.01, 0.01, (999.0, -999.0))
     assert out["clipped"] and abs(out["pan_deg"] - L.LASER_PAN_DEG[1]) < 1e-6 and abs(out["tilt_deg"] - L.LASER_TILT_DEG[0]) < 1e-6
     us = s.last_us[P.PAN_CH]
     assert abs(us - min(L.LASER_SERVO_FIRST_RUN_US[1], 2000 + 11.11 * L.LASER_PAN_DEG[1])) < 1.0
-    assert c.writes <= 101                       # 50 Hz writes at 100 Hz ticks
+    assert c.writes <= 251                       # 50 Hz writes at 100 Hz ticks
     assert not any(P.led_reg(P.LASER_CH) <= r < P.led_reg(P.LASER_CH) + 4 for r, _ in bus.writes)   # ch15 untouched
+
+
+def test_commander_never_faster_than_the_limit():
+    from hw import limits as L
+    _, s = _servos()
+    for speed, acc in ((L.LASER_TRACK_MAX_SPEED_DEG_S + 0.1, L.LASER_TRACK_MAX_ACC_DEG_S2),
+                       (L.LASER_TRACK_MAX_SPEED_DEG_S, L.LASER_TRACK_MAX_ACC_DEG_S2 + 1), (0.0, 1.0), (math.nan, 1.0)):
+        try:
+            ServoCommander(s, CALIB, (0.0, 0.0), speed, acc, 50.0)
+            raise AssertionError(f"speed {speed} / acc {acc} accepted")
+        except ValueError:
+            pass
+        try:
+            TrackConfig(max_speed_deg_s=speed, max_acc_deg_s2=acc)
+            raise AssertionError(f"TrackConfig speed {speed} / acc {acc} accepted")
+        except ValueError:
+            pass
+    c = ServoCommander(s, CALIB, (0.0, 0.0), L.LASER_TRACK_MAX_SPEED_DEG_S, L.LASER_TRACK_MAX_ACC_DEG_S2, 50.0)
+    pans = [c.step(i * 0.01, 0.01, (20.0, 0.0))["pan_deg"] for i in range(200)]
+    v = np.diff([0.0] + pans) / 0.01
+    assert v.max() > 0.9 * L.LASER_TRACK_MAX_SPEED_DEG_S, v.max()          # premise: the ramp reached the cap
+    assert v.max() <= L.LASER_TRACK_MAX_SPEED_DEG_S + 1e-6, v.max()
+
+
+def test_narrow_range_inside_limits_only():
+    from hw import limits as L
+    from src.track.servo_cmd import angle_limits
+    assert angle_limits((-5, 5), None) == ((-5.0, 5.0), tuple(map(float, L.LASER_TILT_DEG)))
+    for pan, tilt in (((L.LASER_PAN_DEG[0] - 1, 0), None), (None, (0, L.LASER_TILT_DEG[1] + 1)), ((3, 3), None), ((5, -5), None)):
+        try:
+            angle_limits(pan, tilt)
+            raise AssertionError(f"{pan} / {tilt} accepted")
+        except ValueError:
+            pass
+    _, s = _servos()
+    c = ServoCommander(s, CALIB, (0.0, 0.0), L.LASER_TRACK_MAX_SPEED_DEG_S, L.LASER_TRACK_MAX_ACC_DEG_S2, 50.0,
+                       limits=((-5, 5), (-3, 2)))
+    for i in range(300):
+        out = c.step(i * 0.01, 0.01, (50.0, 50.0))
+    assert out["clipped"] and abs(out["pan_deg"] - 5.0) < 1e-9 and abs(out["tilt_deg"] - 2.0) < 1e-9, out
 
 
 # ---- controller

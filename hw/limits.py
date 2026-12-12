@@ -66,6 +66,17 @@ LASER_PATTERN_TILT_AMP_DEG = 8.0
 LASER_PATTERN_PAN_PERIOD_S = 6.0
 LASER_PATTERN_TILT_PERIOD_S = 4.0
 LASER_PATTERN_DURATION_S = 60.0
+# Laser tracking (tools/track_run.py, tools/aim_calib.py, src/track/servo_cmd.py ramp; docs/design/17):
+# no command of the tracking tools moves the laser servos faster or with more acceleration than this;
+# --max-speed / --max-acc may only go lower (checked in src/track/config.py and servo_cmd.py).
+# Speed: the plan with the recommended first-run value (= LASER_ALIGN_SPEED_DEG_S, approved 2026-12-11
+# 18:29) was approved by the student 2026-12-12 (「진행해」; clock read 17:07 after it), AGENTS.md 3-3.
+# Was 250 deg/s / 4000 deg/s^2 as unchecked tuning defaults in src/track/config.py before.
+# Acceleration: agent assumption (full speed in 0.1 s), for the student to confirm.
+# MG90S datasheet 0.1 s / 60 deg at 4.8 V (~600 deg/s, docs/design/03), not measured on the rig; 07
+# section 6: once stage 2 measures the servo, start at 70-80 % of it. Widening is the student's call.
+LASER_TRACK_MAX_SPEED_DEG_S = 20.0
+LASER_TRACK_MAX_ACC_DEG_S2 = 200.0
 
 # --- PCA9685 #1 channel owners (Jetson, I2C bus 7, 0x40) -----------------------------------------
 # One chip, two processes (laser and target mover). Each process writes only the LEDn registers of

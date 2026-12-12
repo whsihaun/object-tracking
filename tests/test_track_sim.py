@@ -42,6 +42,21 @@ def _sim(run_id, *extra, seconds="6"):
     return rc, out, _summary(run_id)
 
 
+# The servos start at pan = tilt = 0 and slew to the ball at <= LASER_TRACK_MAX_SPEED_DEG_S (20 deg/s): with
+# the laser already ON that start dominates a whole-run RMS (--fake runs 2026-12-12, clock read 17:10: 0-0.5 s ~90 px, after 1.5 s
+# 7.5 px kf_lag + feedback). The tracking comparisons below use the frames after SETTLE_S only.
+SETTLE_S = 1.5
+
+
+def _err_rms_after(run_id, t_from=SETTLE_S):
+    """RMS of the logged spot-ball error [px] over the cam-log frames with frame_ts >= t_from, and their count."""
+    import csv
+    import math
+    with open(TMP / f"{run_id}-cam-orin.csv") as f:
+        e = [float(r["err_px"]) for r in csv.DictReader(f) if r["err_px"] and float(r["frame_ts"]) >= t_from]
+    return (math.sqrt(sum(x * x for x in e) / len(e)) if e else None), len(e)
+
+
 def test_beam_off_moves_servos_keeps_ch15_off():
     rc, out, s = _sim("off", "--mode", "kf_lag", "--beam", "off", seconds="3")
     assert rc == 0, out
@@ -54,7 +69,9 @@ def test_kf_lag_with_feedback_beats_plain_ff():
     rc2, out2, kl = _sim("kfl", "--mode", "kf_lag", "--feedback", "--latency-ms", "70")
     assert rc1 == 0 and rc2 == 0, (out1, out2)
     assert ff["sim_truth_pairs"] > 100 and kl["sim_truth_pairs"] > 100, (ff, kl)
-    assert kl["sim_truth_err_rms_px"] < 0.7 * ff["sim_truth_err_rms_px"], (ff["sim_truth_err_rms_px"], kl["sim_truth_err_rms_px"])
+    (e_ff, n_ff), (e_kl, n_kl) = _err_rms_after("ff"), _err_rms_after("kfl")
+    assert n_ff > 200 and n_kl > 200, (n_ff, n_kl)
+    assert e_kl < 0.7 * e_ff, (e_ff, e_kl)
     assert kl["readback_disagreements"] == 0 and kl["control_on_ticks"] > 0
 
 
@@ -78,7 +95,8 @@ def test_aim_calib_fake_then_track_with_that_map():
     meta = json.loads(m.read_text())["meta"]
     assert meta["fit_n"] >= 9 and meta["fit_rms_px"] < 2.0 and meta.get("check_rms_px", 0) < 3.0, meta
     rc, out, s = _sim("withmap", "--mode", "kf_lag", "--feedback", "--latency-ms", "70", "--aim-map", str(m))
-    assert rc == 0 and s["sim_truth_err_rms_px"] < 25, (out, s.get("sim_truth_err_rms_px"))
+    e, n = _err_rms_after("withmap")
+    assert rc == 0 and n > 200 and e < 25, (out, e, n)
 
 
 if __name__ == "__main__":

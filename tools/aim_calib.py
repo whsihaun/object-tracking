@@ -38,7 +38,7 @@ from src.track import runner as RU                # noqa: E402
 from src.track.aim_map import AIM_MAP_PATH, AimMap, check_points, grid  # noqa: E402
 from src.track.config import TrackConfig          # noqa: E402
 from src.track.predictor import Predictor         # noqa: E402
-from src.track.servo_cmd import ServoCommander    # noqa: E402
+from src.track.servo_cmd import ServoCommander, angle_limits  # noqa: E402
 
 
 class CalibPolicy(RU.Policy):
@@ -107,19 +107,18 @@ def parse_args(argv=None):
     B.check_camera_args(p, a)
     if a.beam != "on":
         p.error("the calibration needs the spot: --beam on (the gate still decides)")
+    try:
+        angle_limits(a.pan, a.tilt)
+    except ValueError as e:
+        p.error(str(e))
     if Path(a.out_map).exists() and not a.force:
         p.error(f"{a.out_map} exists (use --force to replace it, or --out-map)")
     return a
 
 
 def ranges(a):
-    out = []
-    for name, lim, want in (("pan", L.LASER_PAN_DEG, a.pan), ("tilt", L.LASER_TILT_DEG, a.tilt)):
-        if lim is None:
-            raise RuntimeError(f"hw/limits.py LASER_{name.upper()}_DEG is not set")
-        lo, hi = want if want is not None else lim
-        out.append((max(lo, lim[0]), min(hi, lim[1])))
-    return out
+    """The grid box: hw/limits.py LASER_PAN_DEG / LASER_TILT_DEG, or --pan / --tilt inside them (else error)."""
+    return angle_limits(a.pan, a.tilt)
 
 
 def main(argv=None) -> int:

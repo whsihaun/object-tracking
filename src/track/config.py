@@ -6,12 +6,21 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, asdict, replace
 
+from hw import limits as L
 from src import kalman as K
 
 MODES = ("p", "ff", "kf", "kf_lag", "learned")
 # Kalman in px, the same as tools/laser_gate_run.py (agent assumptions 2026-12-12, see there). One copy for the
 # tracker at run time and the offline replay that builds the training samples (train/dataset.py).
 KALMAN_PX = K.KalmanConfig(jerk_psd=1e10, meas_var=2.0, init_vel_std=500.0, init_acc_std=5000.0)
+
+
+def check_ramp_limits(speed_deg_s: float, acc_deg_s2: float) -> None:
+    """Raise ValueError if the servo ramp would exceed hw/limits.py LASER_TRACK_MAX_* (read at call time)."""
+    for name, v, lim in (("speed", speed_deg_s, L.LASER_TRACK_MAX_SPEED_DEG_S),
+                         ("acceleration", acc_deg_s2, L.LASER_TRACK_MAX_ACC_DEG_S2)):
+        if not (isinstance(v, (int, float)) and math.isfinite(v) and 0 < v <= lim):
+            raise ValueError(f"servo {name} {v!r} must be in (0, {lim:g}] (hw/limits.py LASER_TRACK_MAX_*)")
 
 
 @dataclass(frozen=True)
@@ -21,9 +30,9 @@ class TrackConfig:
     latency_ms: float = 60.0             # ASSUMED command -> servo response (L_act, 07 section 4); measure (09 stage 2)
     control_hz: float = 100.0
     servo_write_hz: float = 50.0         # the PCA9685 runs at 50 Hz: a faster write changes nothing
-    # servo ramp (07 section 6, Ruckig substitute). ASSUMED: MG90S no-load ~600 deg/s; start well below
-    max_speed_deg_s: float = 250.0
-    max_acc_deg_s2: float = 4000.0
+    # servo ramp (07 section 6, Ruckig substitute): at most hw/limits.py LASER_TRACK_MAX_* (a limit, not tuning)
+    max_speed_deg_s: float = L.LASER_TRACK_MAX_SPEED_DEG_S
+    max_acc_deg_s2: float = L.LASER_TRACK_MAX_ACC_DEG_S2
     # P centering baseline and spot feedback, in angle space through the aim map Jacobian
     kp: float = 4.0                      # [1/s]: angle error -> angle rate (mode p)
     ki: float = 2.0                      # [1/s]: integral of the spot error (feedback)
@@ -48,6 +57,7 @@ class TrackConfig:
         for k in ("control_hz", "servo_write_hz", "max_speed_deg_s", "max_acc_deg_s2"):
             if getattr(self, k) <= 0:
                 raise ValueError(f"{k} must be > 0")
+        check_ramp_limits(self.max_speed_deg_s, self.max_acc_deg_s2)
 
     def with_(self, **kw) -> "TrackConfig":
         return replace(self, **kw)

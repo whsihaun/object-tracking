@@ -1,7 +1,7 @@
 """Laser pan / tilt servo commands for the tracking loop (docs/design/17 section 4).
 
-desired angles -> clip into hw/limits.py LASER_PAN_DEG / LASER_TILT_DEG (logged as clipped)
--> speed / acceleration ramp (07 section 6, the Ruckig substitute: the speed that can still stop at the
+desired angles -> clip into hw/limits.py LASER_PAN_DEG / LASER_TILT_DEG, or a narrower box inside them
+(logged as clipped) -> speed / acceleration ramp, at most hw/limits.py LASER_TRACK_MAX_* (07 section 6, the Ruckig substitute: the speed that can still stop at the
 target, about sqrt(2 a |e|), capped at max_speed) -> src/sensing/calib.laser_us -> PCA9685Servos (which clips
 the pulse into LASER_SERVO_FIRST_RUN_US once more and reads every write back), at most servo_write_hz.
 The ramped angle is what the servo is told now; it is the angle the safety gate checks.
@@ -16,15 +16,27 @@ import numpy as np
 
 from hw import limits as L
 from src.sensing import calib as CAL
+from src.track.config import check_ramp_limits
 
 AXES = ("pan", "tilt")
 
 
-def angle_limits():
-    """((pan min, max), (tilt min, max)) from hw/limits.py at call time; raises if not set."""
+def angle_limits(pan=None, tilt=None):
+    """((pan min, max), (tilt min, max)) from hw/limits.py at call time; raises if not set.
+
+    pan / tilt = (lo, hi) narrow the box for a run (AGENTS.md 3-3: first runs in a narrow range). They must
+    lie inside LASER_PAN_DEG / LASER_TILT_DEG (ValueError otherwise: a range is never widened or cut silently).
+    """
     if L.LASER_PAN_DEG is None or L.LASER_TILT_DEG is None:
         raise RuntimeError("hw/limits.py LASER_PAN_DEG / LASER_TILT_DEG are not set: the tracker does not drive")
-    return (tuple(L.LASER_PAN_DEG), tuple(L.LASER_TILT_DEG))
+    out = []
+    for name, full, want in (("pan", L.LASER_PAN_DEG, pan), ("tilt", L.LASER_TILT_DEG, tilt)):
+        lo, hi = (float(full[0]), float(full[1])) if want is None else (float(want[0]), float(want[1]))
+        if not (math.isfinite(lo) and math.isfinite(hi) and lo < hi and full[0] <= lo and hi <= full[1]):
+            raise ValueError(f"{name} range ({lo:g}, {hi:g}) must have lo < hi inside hw/limits.py "
+                             f"LASER_{name.upper()}_DEG ({full[0]:g}, {full[1]:g})")
+        out.append((lo, hi))
+    return tuple(out)
 
 
 def ramp_axis(pos: float, vel: float, target: float, dt: float, vmax: float, amax: float):
@@ -44,9 +56,10 @@ def ramp_axis(pos: float, vel: float, target: float, dt: float, vmax: float, ama
 
 class ServoCommander:
     def __init__(self, servos, calib: dict, start_deg, max_speed: float, max_acc: float, write_hz: float,
-                 pan_ch: int = L.LASER_PAN_CH, tilt_ch: int = L.LASER_TILT_CH) -> None:
+                 pan_ch: int = L.LASER_PAN_CH, tilt_ch: int = L.LASER_TILT_CH, limits=None) -> None:
+        check_ramp_limits(max_speed, max_acc)          # hw/limits.py LASER_TRACK_MAX_*: never faster
         self.servos, self.calib = servos, calib
-        self.limits = angle_limits()
+        self.limits = angle_limits() if limits is None else angle_limits(*limits)
         self.pos = np.array(start_deg, float)
         self.vel = np.zeros(2)
         self.vmax, self.amax = max_speed, max_acc

@@ -27,6 +27,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from hw import limits as L                        # noqa: E402
 from src import safety as S                       # noqa: E402
 from src.logger import RunLogger                  # noqa: E402
 from src.sensing import calib as CAL              # noqa: E402
@@ -34,10 +35,10 @@ from src.track import build as B                  # noqa: E402
 from src.track import rig as R                    # noqa: E402
 from src.track import runner as RU                # noqa: E402
 from src.track.aim_map import AIM_MAP_PATH, AimMap  # noqa: E402
-from src.track.config import MODES, TrackConfig   # noqa: E402
+from src.track.config import MODES, TrackConfig, check_ramp_limits  # noqa: E402
 from src.track.controller import Controller       # noqa: E402
 from src.track.predictor import GRUModel, Predictor  # noqa: E402
-from src.track.servo_cmd import ServoCommander    # noqa: E402
+from src.track.servo_cmd import ServoCommander, angle_limits  # noqa: E402
 
 
 class TrackPolicy(RU.Policy):
@@ -77,14 +78,25 @@ def parse_args(argv=None):
     p.add_argument("--kp", type=float, default=TrackConfig.kp)
     p.add_argument("--ki", type=float, default=TrackConfig.ki)
     p.add_argument("--kfb", type=float, default=TrackConfig.kfb)
-    p.add_argument("--max-speed", type=float, default=TrackConfig.max_speed_deg_s)
-    p.add_argument("--max-acc", type=float, default=TrackConfig.max_acc_deg_s2)
+    p.add_argument("--max-speed", type=float, default=TrackConfig.max_speed_deg_s,
+                   help="servo ramp speed [deg/s], at most hw/limits.py LASER_TRACK_MAX_SPEED_DEG_S")
+    p.add_argument("--max-acc", type=float, default=TrackConfig.max_acc_deg_s2,
+                   help="servo ramp acceleration [deg/s^2], at most hw/limits.py LASER_TRACK_MAX_ACC_DEG_S2")
+    p.add_argument("--pan", type=float, nargs=2, default=None, metavar=("LO", "HI"),
+                   help="narrower pan range [deg] inside LASER_PAN_DEG (first runs, AGENTS.md 3-3)")
+    p.add_argument("--tilt", type=float, nargs=2, default=None, metavar=("LO", "HI"),
+                   help="narrower tilt range [deg] inside LASER_TILT_DEG")
     p.add_argument("--no-mask-spot", action="store_true")
     B.add_camera_args(p)
     a = p.parse_args(argv)
     B.check_camera_args(p, a)
     if a.mode == "learned" and not a.model:
         p.error("--mode learned needs --model")
+    try:
+        check_ramp_limits(a.max_speed, a.max_acc)
+        angle_limits(a.pan, a.tilt)
+    except ValueError as e:
+        p.error(str(e))
     return a
 
 
@@ -113,13 +125,17 @@ def main(argv=None) -> int:
               f"ch15 OFF; beam {a.beam}; mode {cfg.mode}{' + feedback' if cfg.feedback else ''}; limit {a.seconds:g} s")
         pred = Predictor(cfg.mode, cfg.latency_ms / 1e3, model, cfg.learned_max_residual_ball, cfg.learned_max_z)
         ctrl = Controller(cfg, aim, rig.start_deg)
-        cmdr = ServoCommander(rig.servos, calib, rig.start_deg, cfg.max_speed_deg_s, cfg.max_acc_deg_s2, cfg.servo_write_hz)
+        cmdr = ServoCommander(rig.servos, calib, rig.start_deg, cfg.max_speed_deg_s, cfg.max_acc_deg_s2,
+                              cfg.servo_write_hz, limits=(a.pan, a.tilt))
         settings = {"tool": "tools/track_run.py", "track": cfg.as_dict(), "beam": a.beam, "fake": a.fake,
                     "seconds": a.seconds, "camera": rig.cam.settings, "detector": B.det_config(a).as_dict(),
                     "kalman": RU.KALMAN.__dict__, "safety": rig.safety_cfg.__dict__, "calib": calib,
                     "aim_map_meta": aim.meta, "model_meta": model.meta if model else None,
                     "servo_start": {k: v for k, v in rig.start_info.items() if k != "before"},
-                    "limits": {"pan": cmdr.limits[0], "tilt": cmdr.limits[1]}}
+                    "limits": {"pan": cmdr.limits[0], "tilt": cmdr.limits[1],
+                               "pan_full": L.LASER_PAN_DEG, "tilt_full": L.LASER_TILT_DEG,
+                               "track_max_speed_deg_s": L.LASER_TRACK_MAX_SPEED_DEG_S,
+                               "track_max_acc_deg_s2": L.LASER_TRACK_MAX_ACC_DEG_S2}}
         with S.LaserGuard(rig.gate):
             cam_log = RunLogger(f"{a.run_id}-cam", out_dir=a.out, extra_fields=RU.CAM_FIELDS, settings=settings)
             ctrl_log = RunLogger(f"{a.run_id}-ctrl", out_dir=a.out, extra_fields=RU.CTRL_FIELDS, settings=settings)
