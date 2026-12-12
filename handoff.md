@@ -4,7 +4,7 @@
 **상태**: ready — 회의록 `2026-12-11-0356-smoke-mover-jetson.md` 는 Draft (학생 검토 전)
 
 ## 세션 시작의 순서
-1. `date` → `git pull` → `git log --oneline 629f535..HEAD` 로 노트북 · 오린 커밋을 **전부** 확인 (첫 줄 = 이 세션의 종료 `notes:` 커밋)
+1. `date` → `git pull` → `git log --oneline af28ad8..HEAD` 로 이 세션 종료 커밋 (`af28ad8`) 뒤의 노트북 · 오린 커밋을 **전부** 확인
 2. 이 파일 · 위 회의록 정독 → 아래 시퀀스를 계획으로 보고 → 승인 후 착수. **답은 전부 한국어** (진행 중 글 포함)
 3. 젯슨을 재부팅했으면 `cat /sys/devices/platform/bus@0/c250000.i2c/power/control` 이 `on` 인지 확인 → 아니면 학생이 `echo on | sudo tee …/power/control` (도구도 경고함)
 
