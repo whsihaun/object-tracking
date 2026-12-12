@@ -48,7 +48,7 @@ SAFETY_WATCHDOG_S = 0.05            # control loop not updated for longer -> OFF
 LASER_SERVO_CENTER_US = 1500.0
 LASER_SERVO_FIRST_RUN_US = (500.0, 2500.0)   # every command is clipped into this band (src/pca9685.py)
 LASER_SERVO_FIRST_RUN_SPEED_US_S = 100.0     # glide speed between commands, ~9 deg/s
-# tools/laser_align.py (the student asked for it 2026-12-11 20:3x): jog the laser servos to the
+# tools/laser_align.py (the student asked for it 2026-12-11 20:24): jog the laser servos to the
 # boresight pose by eye, laser module power OFF. Same jog values as the mover align (approved 18:29).
 LASER_ALIGN_SPEED_DEG_S = 20.0               # jog speed in design servo degrees (11.1 us per deg)
 LASER_ALIGN_MAX_AHEAD_DEG = 5.0              # the jog target never runs more than this ahead of the command
@@ -108,7 +108,7 @@ MOVER_PATTERN_MARGIN_DEG = 2.0            # a sweep's extremes stay this far ins
 MOVER_ALIGN_SPEED_DEG_S = 20.0            # jog speed in servo degrees
 MOVER_ALIGN_MAX_AHEAD_DEG = 5.0           # the jog target never runs more than this ahead of the command
 # scan (target_mover.py): a grid over a box wider than MOVER_Q*_DEG, recorded by the camera to find
-# where the ball stays visible (the student's request 2026-12-11 19:1x; box = the proposal the student
+# where the ball stays visible (the student's request 2026-12-11 19:15; box = the proposal the student
 # started with, servo-reachable after mover/calib.json minus 5 deg). Needs mover/calib.json. Grid
 # points whose ball (mover/kinematics.py, ASSUMED geometry) comes below MOVER_SCAN_MIN_BALL_Z_MM or
 # closer than MOVER_BALL_MIN_R_MM to the shoulder are left out, and so is every tick on the way.
