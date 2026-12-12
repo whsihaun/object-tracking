@@ -13,6 +13,7 @@ there by the run summary's t0_monotonic_s + frame_ts (the same clock, AGENTS.md 
   pairs         laser ON, ball and spot found: the error is measured (spot - ball centre, ball scale mm)
   spot_missed   laser ON and ball found, but no spot (a miss candidate, counted apart)
   err_rms_mm    RMS of the pairs' error; hit = share of pairs within r = 20 mm (calib.HIT_RADIUS_MM)
+  hit_all       hits / (pairs + spot_missed): a laser-ON frame without a spot counted as a miss
 """
 
 from __future__ import annotations
@@ -77,7 +78,8 @@ def evaluate(cam_csv: Path, mover_csv: Path) -> dict:
     return {"window_s": round(b - a, 2), "frames": n, "ball": ball, "laser_on": on, "pairs": len(e), "spot_missed": missed,
             "err_rms_mm": float(np.sqrt(np.mean(e ** 2))) if len(e) else None,
             "err_p95_mm": float(np.percentile(e, 95)) if len(e) else None,
-            "hit": float(np.mean(e <= CAL.HIT_RADIUS_MM)) if len(e) else None}
+            "hit": float(np.mean(e <= CAL.HIT_RADIUS_MM)) if len(e) else None,
+            "hit_all": float(np.sum(e <= CAL.HIT_RADIUS_MM) / (len(e) + missed)) if len(e) + missed else None}
 
 
 def main(argv=None) -> int:
@@ -85,13 +87,14 @@ def main(argv=None) -> int:
     if not args or len(args) % 2:
         print(__doc__)
         return 1
-    print("| run | window [s] | frames | ball | laser ON | pairs | spot missed | err RMS [mm] | err p95 [mm] | hit (r 20 mm) |")
-    print("|---|---|---|---|---|---|---|---|---|---|")
+    print("| run | window [s] | frames | ball | laser ON | pairs | spot missed | err RMS [mm] | err p95 [mm] | hit (r 20 mm) | hit, missed = miss |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
     for cam, mover in zip(args[0::2], args[1::2]):
         m = evaluate(Path(cam), Path(mover))
         fmt = lambda v, s: "-" if v is None else format(v, s)
         print(f"| {Path(cam).name.replace('-cam-orin.csv', '')} | {m['window_s']} | {m['frames']} | {m['ball']} | {m['laser_on']} | "
-              f"{m['pairs']} | {m['spot_missed']} | {fmt(m['err_rms_mm'], '.2f')} | {fmt(m['err_p95_mm'], '.2f')} | {fmt(m['hit'], '.3f')} |")
+              f"{m['pairs']} | {m['spot_missed']} | {fmt(m['err_rms_mm'], '.2f')} | {fmt(m['err_p95_mm'], '.2f')} | {fmt(m['hit'], '.3f')} | "
+              f"{fmt(m['hit_all'], '.3f')} |")
     return 0
 
 
