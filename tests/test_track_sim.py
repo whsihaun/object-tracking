@@ -198,9 +198,11 @@ def test_aim_calib_fake_then_track_with_that_map():
     assert rc == 0 and n > 200 and e < 25, (out, e, n)
 
 
-def _direct(run_id, make_policy, *, seconds, spot_lag_s=0.0, servo_dead_s=None, args=(), work_area_cut=True):
+def _direct(run_id, make_policy, *, seconds, spot_lag_s=0.0, servo_dead_s=None, args=(), work_area_cut=True,
+            rig_hook=None):
     """A --fake run through RU.Runner with the test's own policy / settings (what track_run.main wires up).
     work_area_cut=False: the servo stage clips to the angle box only (to test the gate's own work-area OFF).
+    rig_hook(rig): called on the built rig before the run (to wrap its parts).
     Returns (runner summary, sim truth, rig close result)."""
     from src import safety as S
     from src.logger import RunLogger
@@ -220,6 +222,8 @@ def _direct(run_id, make_policy, *, seconds, spot_lag_s=0.0, servo_dead_s=None, 
     try:
         if servo_dead_s is not None:
             rig.backend.servo = ServoSim(dead_s=servo_dead_s)
+        if rig_hook is not None:
+            rig_hook(rig)
         cmdr = ServoCommander(rig.servos, calib, rig.start_deg, cfg.max_speed_deg_s, cfg.max_acc_deg_s2, cfg.servo_write_hz)
         if not work_area_cut:
             cmdr.work_area = None
@@ -259,6 +263,51 @@ def test_spot_roi_follows_the_delayed_command():
     assert plain["spot_missed_on_ball"] > 0.2 * plain["laser_on_ball_frames"], plain
     assert lag["spot_missed_on_ball"] <= 0.02 * lag["laser_on_ball_frames"], lag
     assert abs(lag["err_rms_px"] - t_lag["sim_truth_err_rms_px"]) <= 0.1 * t_lag["sim_truth_err_rms_px"], (lag, t_lag)
+
+
+def test_gate_closed_between_decision_and_read_back_is_not_a_disagreement():
+    """The run end (main thread) closes the gate after a control tick decided ON and before its ch15 read-back
+    (rig run 2026-12-13 0331 abl3-learned-s1: 1 disagreement at the last tick, so track_run printed FAIL).
+    That tick is counted apart (closed_mid_tick), as in tools/laser_gate_run.py; a real disagreement still counts.
+    Positive control: before the fix the same race gave readback_disagreements == 1."""
+    import time
+    plan = {"at": None}
+
+    def hook(rig):
+        orig = rig.gate.update                         # called once per control tick, by the runner only
+
+        def update(state):
+            d = orig(state)
+            if plan["at"] is None:
+                plan["at"] = time.monotonic() + 2.0
+            if d.on and time.monotonic() > plan["at"] and rig.gate.closed is None:
+                rig.gate.close("test: run end")         # after this tick decided ON, before its read-back
+            return d
+        rig.gate.update = update
+    keys = ("control_ticks", "control_on_ticks", "readback_disagreements", "closed_mid_tick")
+    res, _, _ = _direct("midclose", _track_policy, seconds=3, args=("--mode", "kf_lag"), rig_hook=hook)
+    print("closed mid-tick ", {k: res.get(k) for k in keys})
+    assert res["control_ticks"] > 0 and res["control_on_ticks"] > 0, res       # the laser was ON before the close
+    assert res["closed_mid_tick"] == 1 and res["readback_disagreements"] == 0, res
+
+    # control: ch15 switched OFF behind the open gate's back is still a disagreement, not a run-end close
+    plan2 = {"at": None, "done": False}
+
+    def hook_behind(rig):
+        orig = rig.gate.update
+
+        def update(state):
+            d = orig(state)
+            if plan2["at"] is None:
+                plan2["at"] = time.monotonic() + 2.0
+            if d.on and time.monotonic() > plan2["at"] and not plan2["done"]:
+                plan2["done"] = True
+                rig.switch._off()                       # not through the gate: gate.closed stays None
+            return d
+        rig.gate.update = update
+    bad, _, _ = _direct("behind", _track_policy, seconds=3, args=("--mode", "kf_lag"), rig_hook=hook_behind)
+    print("OFF behind gate ", {k: bad.get(k) for k in keys})
+    assert plan2["done"] and bad["readback_disagreements"] >= 1 and bad["closed_mid_tick"] == 0, bad
 
 
 def test_aim_calib_fake_never_writes_the_rig_map():

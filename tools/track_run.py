@@ -204,7 +204,8 @@ def main(argv=None) -> int:
           f"over {f('err_pairs')} frames, spot missed in {f('spot_missed_on_ball')} of {f('laser_on_ball_frames')} "
           f"laser-on ball frames; "
           f"ticks {f('control_ticks')} (dt max {f('control_dt_max_ms')} ms), ON ticks {f('control_on_ticks')}; "
-          f"ch15 {summary.get('ch15_at_exit')}, servos {summary.get('servo_at_exit')}")
+          f"ch15 {summary.get('ch15_at_exit')}, servos {summary.get('servo_at_exit')}, "
+          f"read-back disagreements {summary.get('readback_disagreements')} (OFF at run end mid-tick {summary.get('closed_mid_tick')})")
     if a.fake:
         print(f"sim truth: spot-ball RMS {f('sim_truth_err_rms_px')} px over {f('sim_truth_pairs')} frames, "
               f"hit {f('sim_truth_hit_rate', 3)}")

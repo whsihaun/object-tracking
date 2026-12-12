@@ -97,6 +97,7 @@ class Runner:
         self.last_tick_t: Optional[float] = None
         self.dt_max = 0.0
         self.disagreements = 0
+        self.closed_mid_tick = 0                    # decided ON, then the run end closed the gate before the read-back
         self.on_ticks = 0
         self.error: Optional[BaseException] = None
         self.stats = {"frames": 0, "detected": 0, "spots": 0, "spot_frames_on": 0, "on_ball_frames": 0,
@@ -128,7 +129,11 @@ class Runner:
             consecutive_detections=g.hits, pos_std_mm=g.pos_std_mm, last_detection_t=g.last_hit_t, last_loop_t=now))
         st = self.switch.state()
         ch15_on = st["full_on"] and not st["full_off"]
-        self.disagreements += ch15_on != d.on
+        if ch15_on != d.on:
+            if d.on and not ch15_on and self.gate.closed is not None:
+                self.closed_mid_tick += 1           # run end (main thread) wrote OFF mid-tick: not a fault
+            else:
+                self.disagreements += 1
         self.on_ticks += d.on
         if self.last_tick_t is not None:
             self.dt_max = max(self.dt_max, now - self.last_tick_t)
@@ -341,6 +346,7 @@ class Runner:
                 "spot_ms_mean": float(np.mean(s["spot_ms"])) if s["spot_ms"] else None,
                 "control_ticks": self.tick_n, "control_on_ticks": self.on_ticks,
                 "control_dt_max_ms": round(self.dt_max * 1e3, 2), "readback_disagreements": self.disagreements,
+                "closed_mid_tick": self.closed_mid_tick,
                 "watchdog_trips": trips["trips"], "watchdog_errors": trips["errors"],
                 "control_error": repr(self.error) if self.error else None, "tracker": dict(self.tracker.stats),
                 "servo_writes": self.cmdr.writes, "servo_clipped_ticks": self.cmdr.clipped_ticks,
