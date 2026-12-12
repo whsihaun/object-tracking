@@ -13,11 +13,20 @@ Threads
   control   every CONTROL_PERIOD_S: arm switch (pin 31), held ch0 / ch1 pulses -> pan / tilt [deg]
             (src/sensing/calib.py, hw/laser_calib.json) -> aim point on the board [mm] (calib,
             provisional geometry) + the track snapshot -> SafetyState -> LaserGate.update; ch15 is read
-            back after every update; one gate-log row per tick
+            back after every update; one gate-log row per tick. The chip is read in three bus transfers
+            per tick (PCA9685Reader.snapshot + one ch15 block read): every transfer can come back late
+            under load, and 15 byte reads per tick left the 100 Hz log VOID (run 2026-12-12-1424)
   watchdog  no control tick for hw/limits.py SAFETY_WATCHDOG_S -> LaserGate.trip (latched until the
             arm switch has been OFF and then ON again)
 Every way out (normal end, Ctrl-C, SIGTERM, an exception) closes the gate (LaserGuard): ch15 OFF and
-kept OFF while the threads stop; the switch is written OFF once more at the end.
+kept OFF while the threads stop; the switch is written OFF once more at the end. The control counters
+are kept on every way out, and PASS needs control ticks > 0 (AGENTS.md 5-4).
+
+Timing set-up (each applied value goes into the log header): OpenCV runs OPENCV_THREADS worker threads
+(its default, one per core, kept the cores busy so the woken control thread ran late), and the I2C
+bus 7 controller should not suspend between transfers (power/control "on"; the tool warns otherwise):
+
+    echo on | sudo tee /sys/devices/platform/bus@0/c250000.i2c/power/control      (until reboot)
 
     .venv/bin/python tools/laser_gate_run.py --run-id 2026-12-12-HHMM-ledgate --seconds 120 \\
         --exposure-us 2000 --gain 8 --sensor-mode 4 --hsv-low 0 120 40 --hsv-high 20 255 254 --max-area 40000
@@ -41,6 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,6 +67,8 @@ from src.logger import RunLogger           # noqa: E402
 from src.sensing import calib as CAL       # noqa: E402
 
 CONTROL_PERIOD_S = 0.01                    # 100 Hz control loop (AGENTS.md section 0)
+OPENCV_THREADS = 2                         # agent assumption 2026-12-12: with the default 6 the 100 Hz
+                                           # gate log had gaps > 15 ms (read-only probe runs)
 WATCHDOG_POLL_S = 0.005
 FIRST_FRAME_TIMEOUT_S = 5.0
 STALL_TIMEOUT_S = 1.0
@@ -66,7 +78,7 @@ STALL_TIMEOUT_S = 1.0
 KALMAN = K.KalmanConfig(jerk_psd=1e10, meas_var=2.0, init_vel_std=500.0, init_acc_std=5000.0)
 CAM_FIELDS = ("seq", "dropped", "diameter_px", "hits", "pos_std_mm")
 GATE_FIELDS = ("armed", "chip_awake", "pan_us", "tilt_us", "aim_x_mm", "aim_y_mm", "hits", "pos_std_mm",
-               "det_age_ms", "decision_on", "reasons", "ch15_on", "latched")
+               "det_age_ms", "decision_on", "reasons", "ch15_on", "latched", "closed")
 
 
 @dataclass(frozen=True)
@@ -97,6 +109,7 @@ class Control:
         self.tick_n = 0
         self.last_tick_t: Optional[float] = None
         self.disagreements = 0             # ticks where the ch15 read-back differs from the decision
+        self.closed_mid_tick = 0           # ...because the gate was closed (run end) between the two
         self.on_ticks = 0
         self.dt_max = 0.0
         self.error: Optional[BaseException] = None
@@ -107,9 +120,9 @@ class Control:
     def tick(self) -> S.Decision:
         p0 = time.perf_counter()
         armed = self.arm.armed()
-        awake = self.reader.awake()
-        pan_us = self.reader.held_pulse_us(P.PAN_CH) if awake else None
-        tilt_us = self.reader.held_pulse_us(P.TILT_CH) if awake else None
+        snap = self.reader.snapshot((P.PAN_CH, P.TILT_CH))
+        awake = snap["awake"]
+        pan_us, tilt_us = snap["pulses"][P.PAN_CH], snap["pulses"][P.TILT_CH]
         pan = CAL.laser_deg("pan", pan_us, self.calib) if pan_us is not None else None
         tilt = CAL.laser_deg("tilt", tilt_us, self.calib) if tilt_us is not None else None
         aim = CAL.laser_aim_mm(pan, tilt) if pan is not None and tilt is not None else None
@@ -119,10 +132,13 @@ class Control:
             now=now, armed=armed, pan_deg=pan, tilt_deg=tilt, aim_xy_mm=aim,
             consecutive_detections=tr.hits, pos_std_mm=tr.pos_std_mm, last_detection_t=tr.last_hit_t,
             last_loop_t=now))
-        st = self.switch.state()
+        st = self.switch.state(block=snap["ai"])  # AI just seen set: one block read is safe
         ch15_on = st["full_on"] and not st["full_off"]
         if ch15_on != d.on:
-            self.disagreements += 1
+            if d.on and not ch15_on and self.gate.closed is not None:
+                self.closed_mid_tick += 1      # decided ON, then the run end wrote OFF: not a fault
+            else:
+                self.disagreements += 1
         self.on_ticks += d.on
         if self.last_tick_t is not None:
             self.dt_max = max(self.dt_max, now - self.last_tick_t)
@@ -138,7 +154,7 @@ class Control:
             "hits": tr.hits, "pos_std_mm": _r(tr.pos_std_mm),
             "det_age_ms": None if tr.last_hit_t is None else round((now - tr.last_hit_t) * 1e3, 1),
             "decision_on": d.on, "reasons": "|".join(d.reasons), "ch15_on": ch15_on,
-            "latched": self.gate.latched or ""})
+            "latched": self.gate.latched or "", "closed": self.gate.closed or ""})
         self.tick_n += 1
         if armed != self._last_armed:
             self.on_change(f"[{now - self.t0:7.2f} s] arm switch {'ON' if armed else 'OFF'}")
@@ -227,8 +243,12 @@ def vision(cam: C.Camera, cfg: D.TargetConfig, tracker: K.TargetTracker, ctrl: C
 
 def run(cam: C.Camera, cfg: D.TargetConfig, gate: S.LaserGate, switch: P.PCA9685LaserSwitch, arm,
         reader: P.PCA9685Reader, calib: dict, cam_log: RunLogger, gate_log: RunLogger, seconds: float,
-        on_change=print, watchdog_s: float = None) -> dict:
-    """Run until `seconds` after the first frame. The caller holds the LaserGuard around this."""
+        on_change=print, watchdog_s: float = None, out: Optional[dict] = None) -> dict:
+    """Run until `seconds` after the first frame. The caller holds the LaserGuard around this.
+
+    The result goes into `out` (a new dict if None) and is returned. The control counters go in on
+    every way out, an exception or Ctrl-C included, so the caller can still judge the run."""
+    out = {} if out is None else out
     first = cam.read_latest(timeout=FIRST_FRAME_TIMEOUT_S)
     if first is None:
         raise RuntimeError(f"no frame within {FIRST_FRAME_TIMEOUT_S} s")
@@ -242,9 +262,8 @@ def run(cam: C.Camera, cfg: D.TargetConfig, gate: S.LaserGate, switch: P.PCA9685
                                 name="watchdog", daemon=True)]
     for th in threads:
         th.start()
-    result = {}
     try:
-        result = vision(cam, cfg, tracker, ctrl, cam_log, first, t0, t0 + seconds, cam.dropped_at_read)
+        out.update(vision(cam, cfg, tracker, ctrl, cam_log, first, t0, t0 + seconds, cam.dropped_at_read))
     finally:
         try:
             gate.close("run end")                   # OFF for good before the threads stop
@@ -252,13 +271,14 @@ def run(cam: C.Camera, cfg: D.TargetConfig, gate: S.LaserGate, switch: P.PCA9685
             stop.set()
             for th in threads:
                 th.join(timeout=1.0)
-    result.update({"control_ticks": ctrl.tick_n, "control_on_ticks": ctrl.on_ticks,
-                   "control_dt_max_ms": round(ctrl.dt_max * 1e3, 2), "readback_disagreements": ctrl.disagreements,
-                   "watchdog_trips": trips["trips"], "watchdog_errors": trips["errors"],
-                   "control_error": repr(ctrl.error) if ctrl.error else None,
-                   "control_error_off": repr(ctrl.error_off) if ctrl.error_off else None,
-                   "tracker": dict(tracker.stats), "t0_monotonic_s": t0})
-    return result
+            out.update({"control_ticks": ctrl.tick_n, "control_on_ticks": ctrl.on_ticks,
+                        "control_dt_max_ms": round(ctrl.dt_max * 1e3, 2),
+                        "readback_disagreements": ctrl.disagreements, "closed_mid_tick": ctrl.closed_mid_tick,
+                        "watchdog_trips": trips["trips"], "watchdog_errors": trips["errors"],
+                        "control_error": repr(ctrl.error) if ctrl.error else None,
+                        "control_error_off": repr(ctrl.error_off) if ctrl.error_off else None,
+                        "tracker": dict(tracker.stats), "t0_monotonic_s": t0})
+    return out
 
 
 def gate_summary(gate: S.LaserGate, switch: P.PCA9685LaserSwitch, arm) -> dict:
@@ -266,6 +286,28 @@ def gate_summary(gate: S.LaserGate, switch: P.PCA9685LaserSwitch, arm) -> dict:
             "audit": [(round(a.t, 3), a.kind, a.detail) for a in gate.audit],
             "switch_writes": switch.writes, "switch_readback_mismatches": switch.readback_mismatches,
             "arm_reads": getattr(arm, "reads", None), "arm_errors": getattr(arm, "errors", None)}
+
+
+def verdict(summary: dict) -> list:
+    """Why the run fails, [] = PASS. Missing counters fail too: a PASS needs the control loop to have
+    run (ticks > 0) and its counters to be there (AGENTS.md 5-4)."""
+    problems = []
+    if summary.get("exit") not in ("normal", "interrupted"):
+        problems.append(f"exit {summary.get('exit')}")
+    ticks = summary.get("control_ticks")
+    if not isinstance(ticks, int) or ticks <= 0:
+        problems.append(f"control ticks {ticks}")
+    if summary.get("readback_disagreements") != 0:
+        problems.append(f"read-back disagreements {summary.get('readback_disagreements')}")
+    if summary.get("switch_readback_mismatches") != 0:
+        problems.append(f"switch read-back mismatches {summary.get('switch_readback_mismatches')}")
+    if summary.get("ch15_at_exit") != "OFF":
+        problems.append(f"ch15 at exit {summary.get('ch15_at_exit')}")
+    if summary.get("control_error"):
+        problems.append(f"control error {summary['control_error']}")
+    if summary.get("cleanup_errors"):
+        problems.append(f"cleanup errors {summary['cleanup_errors']}")
+    return problems
 
 
 def fake_chip(calib: dict) -> P.FakeBus:
@@ -333,34 +375,44 @@ def main(argv=None) -> int:
         arm = ArmSwitch()
     reader = P.PCA9685Reader(bus)
     switch = P.PCA9685LaserSwitch(bus)
+    cv2.setNumThreads(OPENCV_THREADS)
+    i2c_pm = None if fake_io else P.bus_runtime_pm()
     cfg_safety = S.SafetyConfig.from_limits()
     unset = [n for n in ("LASER_PAN_DEG", "LASER_TILT_DEG", "LASER_WORK_AREA_MM") if getattr(L, n) is None]
     if CAL.LASER_PIVOT_XY_MM is None:
         unset.append("calib LASER_PIVOT_XY_MM")
     gate = S.LaserGate(switch, cfg_safety)          # writes ch15 OFF first
-    print(f"ch15 OFF; chip awake {reader.awake()}, held pulses pan {reader.held_pulse_us(P.PAN_CH)} us, "
-          f"tilt {reader.held_pulse_us(P.TILT_CH)} us; arm pin {arm.raw()}")
+    snap = reader.snapshot((P.PAN_CH, P.TILT_CH))
+    print(f"ch15 OFF; chip awake {snap['awake']}, held pulses pan {snap['pulses'][P.PAN_CH]} us, "
+          f"tilt {snap['pulses'][P.TILT_CH]} us; arm pin {arm.raw()}; OpenCV threads {cv2.getNumThreads()}")
+    if not fake_io and i2c_pm != "on":
+        print(f"WARNING: I2C bus {P.BUS} runtime PM is {i2c_pm!r}, not 'on': the 100 Hz gate log will likely be "
+              "VOID (gaps > 15 ms). Fix (until reboot): echo on | sudo tee "
+              "/sys/devices/platform/bus@0/c250000.i2c/power/control")
     if unset:
         print(f"Not set yet: {', '.join(unset)} -> ch15 stays OFF all run (reasons limits_unset / outside_work_area).")
     print("Before reaching into the work area: arm switch OFF (or unplug the laser). Ctrl-C ends the run (ch15 OFF).")
     cam = C.Camera(backend)
     cam_log = gate_log = None
     summary = {"exit": "error"}
+    partial = {}                                     # run() fills it on every way out
     settings = {"tool": "tools/laser_gate_run.py", "seconds": a.seconds, "camera": cam.settings,
                 "detector": cfg.as_dict(), "fake": a.fake, "fake_chip": a.fake_chip,
                 "kalman": KALMAN.__dict__, "safety": cfg_safety.__dict__, "calib": calib,
                 "laser_to_board_mm": CAL.LASER_TO_BOARD_MM, "laser_pivot_xy_mm": CAL.LASER_PIVOT_XY_MM,
-                "control_period_s": CONTROL_PERIOD_S, "arm_pin": L.ARM_SENSE_PIN, "arm_stable_reads": L.ARM_STABLE_READS}
+                "control_period_s": CONTROL_PERIOD_S, "arm_pin": L.ARM_SENSE_PIN, "arm_stable_reads": L.ARM_STABLE_READS,
+                "opencv_threads": cv2.getNumThreads(), "i2c_runtime_pm": i2c_pm,
+                "chip_reads_per_tick": "snapshot (block MODE1..LED1 + PRE_SCALE) + ch15 block"}
     try:
         with S.LaserGuard(gate):
             cam_log = RunLogger(f"{a.run_id}-cam", out_dir=a.out, extra_fields=CAM_FIELDS, settings=settings)
             gate_log = RunLogger(f"{a.run_id}-gate", out_dir=a.out, extra_fields=GATE_FIELDS, settings=settings)
-            result = run(cam, cfg, gate, switch, arm, reader, calib, cam_log, gate_log, a.seconds)
+            result = run(cam, cfg, gate, switch, arm, reader, calib, cam_log, gate_log, a.seconds, out=partial)
             summary = {**result, "exit": "normal"}
     except KeyboardInterrupt:
-        summary = {"exit": "interrupted"}
+        summary = {**partial, "exit": "interrupted"}
     except Exception as e:                           # noqa: BLE001 -- recorded, then exit 1
-        summary = {"exit": f"error {type(e).__name__}: {e}"}
+        summary = {**partial, "exit": f"error {type(e).__name__}: {e}"}
     finally:
         cleanup_errors = []
         for step in (lambda: gate.close("tool exit"), switch.close, cam.close):
@@ -381,15 +433,17 @@ def main(argv=None) -> int:
                 lg.close(summary)
         if not fake_io:
             bus.close()
-    ok = (summary.get("exit") in ("normal", "interrupted") and summary.get("readback_disagreements", 0) == 0
-          and summary["switch_readback_mismatches"] == 0 and summary["ch15_at_exit"] == "OFF"
-          and not summary.get("control_error") and not summary["cleanup_errors"])
+    problems = verdict(summary)
+    ok = not problems
     for lg in (cam_log, gate_log):
         if lg is not None:
             print(lg.csv_path)
     print(f"{'PASS' if ok else 'FAIL'}  exit {summary['exit']}, control ticks {summary.get('control_ticks')}, "
           f"ON ticks {summary.get('control_on_ticks')}, read-back disagreements {summary.get('readback_disagreements')}, "
-          f"watchdog trips {summary.get('watchdog_trips')}, ch15 at exit {summary['ch15_at_exit']}")
+          f"watchdog trips {summary.get('watchdog_trips')}, OFF at run end mid-tick {summary.get('closed_mid_tick')}, "
+          f"ch15 at exit {summary['ch15_at_exit']}")
+    if problems:
+        print("FAIL because: " + "; ".join(problems))
     print(f"OFF switches by reason: {summary['off_events']}")
     return 0 if ok else 1
 
