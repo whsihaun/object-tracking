@@ -77,5 +77,23 @@
       "ignore_rects": []
     }
   },
-  "status": "running"
+  "status": "closed",
+  "end_wall": "2026-12-12 22:27:17 +0900",
+  "end_monotonic_s": 175998.938020071,
+  "rows_written": 5105,
+  "rows_dropped": 0,
+  "summary": {
+    "rows": 5105,
+    "frames_captured": 5105,
+    "dropped": 0,
+    "read_failures": 0,
+    "detected": 5105,
+    "detect_rate": 1.0,
+    "proc_ms_mean": 6.265487872375619,
+    "proc_ms_max": 19.915168988518417,
+    "processed_fps": 60.043877363367386,
+    "frame_gap_ms_max": 23.534058,
+    "t0_monotonic_s": 175913.823743355,
+    "exit": "normal"
+  }
 }

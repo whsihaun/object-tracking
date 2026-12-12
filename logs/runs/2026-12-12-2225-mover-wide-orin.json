@@ -111,5 +111,21 @@
       "13": 2117.92
     }
   },
-  "status": "running"
+  "status": "closed",
+  "end_wall": "2026-12-12 22:27:08 +0900",
+  "end_monotonic_s": 175989.468149932,
+  "rows_written": 3702,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "ticks": 3702,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_pose_deg": [
+      138.0,
+      158.0
+    ],
+    "t0_monotonic_s": 175915.444805123
+  }
 }
