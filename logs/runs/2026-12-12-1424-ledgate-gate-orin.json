@@ -1,0 +1,223 @@
+{
+  "run_id": "2026-12-12-1424-ledgate-gate",
+  "board": "jetson",
+  "csv": "2026-12-12-1424-ledgate-gate-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "armed",
+    "chip_awake",
+    "pan_us",
+    "tilt_us",
+    "aim_x_mm",
+    "aim_y_mm",
+    "hits",
+    "pos_std_mm",
+    "det_age_ms",
+    "decision_on",
+    "reasons",
+    "ch15_on",
+    "latched"
+  ],
+  "start_wall": "2026-12-12 14:24:48 +0900",
+  "start_monotonic_s": 147050.139696875,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "909932a7f363612531a1a1a7a07c553b54df3dc6",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 14:24:49 RAM 2412/7607MB (lfb 9x4MB) SWAP 0/3804MB (cached 0MB) CPU [15%@729,19%@729,19%@729,38%@729,18%@729,20%@729] GR3D_FREQ 0% cpu@50.093C soc2@48.781C soc0@48.781C gpu@49.937C tj@50.093C soc1@49.562C VDD_IN 7175mW/7175mW VDD_CPU_GPU_CV 1062mW/1062mW VDD_SOC 2715mW/2715mW",
+  "settings": {
+    "tool": "tools/laser_gate_run.py",
+    "seconds": 120.0,
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=0 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 78,
+        "settle_s": 1.2569727530062664,
+        "rg_first": 1.653170500897755,
+        "bg_first": 0.7209017571657546,
+        "rg_at_lock": 1.1780826448164061,
+        "bg_at_lock": 1.0134698479442201,
+        "change_at_lock": 0.01816056704178975
+      }
+    },
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    },
+    "fake": false,
+    "fake_chip": false,
+    "kalman": {
+      "jerk_psd": 10000000000.0,
+      "meas_var": 2.0,
+      "init_vel_std": 500.0,
+      "init_acc_std": 5000.0,
+      "gate_chi2": 13.8155,
+      "max_coast_s": 0.25
+    },
+    "safety": {
+      "pan_deg": [
+        -26.0,
+        24.0
+      ],
+      "tilt_deg": [
+        -20.0,
+        7.0
+      ],
+      "work_area_mm": [
+        [
+          -200.0,
+          50.0
+        ],
+        [
+          200.0,
+          50.0
+        ],
+        [
+          200.0,
+          250.0
+        ],
+        [
+          -200.0,
+          250.0
+        ]
+      ],
+      "confirm_frames": 5,
+      "pos_std_max_mm": 10.0,
+      "occlusion_timeout_s": 0.2,
+      "watchdog_s": 0.05
+    },
+    "calib": {
+      "pan": {
+        "us_ref": 2227.05,
+        "deg_ref": 0.0,
+        "us_per_deg": 11.11111111111111
+      },
+      "tilt": {
+        "us_ref": 1561.29,
+        "deg_ref": 0.0,
+        "us_per_deg": -11.11111111111111
+      }
+    },
+    "laser_to_board_mm": 400.0,
+    "laser_pivot_xy_mm": [
+      0.0,
+      200.0
+    ],
+    "control_period_s": 0.01,
+    "arm_pin": 31,
+    "arm_stable_reads": 3
+  },
+  "status": "closed",
+  "end_wall": "2026-12-12 14:26:09 +0900",
+  "end_monotonic_s": 147130.992256081,
+  "rows_written": 7871,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "interrupted",
+    "cleanup_errors": [],
+    "off_events": {
+      "tracking_unstable": 1,
+      "disarmed": 1,
+      "signal SIGINT": 1
+    },
+    "blocked_ticks": {
+      "disarmed": 3912,
+      "tracking_unstable": 795,
+      "occluded": 597
+    },
+    "audit": [
+      [
+        147048.113,
+        "off",
+        "guard start"
+      ],
+      [
+        147082.547,
+        "on",
+        ""
+      ],
+      [
+        147095.405,
+        "off",
+        "tracking_unstable"
+      ],
+      [
+        147103.298,
+        "on",
+        ""
+      ],
+      [
+        147111.729,
+        "off",
+        "disarmed"
+      ],
+      [
+        147120.492,
+        "on",
+        ""
+      ],
+      [
+        147130.907,
+        "off",
+        "signal SIGINT"
+      ],
+      [
+        147130.908,
+        "off",
+        "run end"
+      ],
+      [
+        147130.909,
+        "off",
+        "exception KeyboardInterrupt"
+      ],
+      [
+        147130.911,
+        "off",
+        "tool exit"
+      ]
+    ],
+    "switch_writes": 24,
+    "switch_readback_mismatches": 0,
+    "arm_reads": 7872,
+    "arm_errors": 0,
+    "ch15_at_exit": "OFF"
+  }
+}
