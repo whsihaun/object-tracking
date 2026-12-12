@@ -1,0 +1,131 @@
+{
+  "run_id": "2026-12-12-2206-mover-full_10s",
+  "board": "jetson",
+  "csv": "2026-12-12-2206-mover-full_10s-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "lower_deg",
+    "upper_deg",
+    "lower_us",
+    "upper_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-12 22:06:30 +0900",
+  "start_monotonic_s": 174752.012238784,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "f9d531c7c4fadbb53906c4b515bbede96df5bb4e",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-12-2026 22:06:31 RAM 3088/7607MB (lfb 3x4MB) SWAP 0/3804MB (cached 0MB) CPU [24%@960,22%@960,32%@960,24%@960,15%@729,34%@729] GR3D_FREQ 0% cpu@53.437C soc2@52.343C soc0@52.218C gpu@53.468C tj@53.468C soc1@53.125C VDD_IN 7490mW/7490mW VDD_CPU_GPU_CV 1259mW/1259mW VDD_SOC 2755mW/2755mW",
+  "settings": {
+    "dry_run": false,
+    "pattern": "full_10s",
+    "pattern_values": [
+      110.0,
+      28,
+      10,
+      117.5,
+      40.5,
+      2.5,
+      1
+    ],
+    "scan": null,
+    "direction_checked": true,
+    "ranges_deg": [
+      [
+        70.0,
+        155.0
+      ],
+      [
+        70.0,
+        160.0
+      ]
+    ],
+    "pattern_box_deg": [
+      [
+        80.0,
+        140.0
+      ],
+      [
+        75.0,
+        160.0
+      ]
+    ],
+    "max_speed_deg_s": 120.0,
+    "glide_speed_deg_s": 30.0,
+    "dt_s": 0.02,
+    "channels": {
+      "lower": 12,
+      "upper": 13
+    },
+    "pulse_us_0_180": [
+      500,
+      2500
+    ],
+    "offsets_deg": {
+      "lower": 0.0,
+      "upper": 180.0
+    },
+    "calib_path": "/home/sihaun-jetson/object-tracking/mover/calib.json",
+    "calib": {
+      "lower": {
+        "q_ref": 180.0,
+        "us_ref": 2500.0,
+        "us_per_deg": 12.839555555555554,
+        "points": 2
+      },
+      "upper": {
+        "q_ref": 0.0,
+        "us_ref": 2388.89,
+        "us_per_deg": 12.345666666666666,
+        "points": 2
+      }
+    },
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": []
+    },
+    "adopted_us": {
+      "12": 1859.28,
+      "13": 1864.1599999999999
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-12 22:06:45 +0900",
+  "end_monotonic_s": 174766.735553006,
+  "rows_written": 636,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "ticks": 636,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_pose_deg": [
+      138.0,
+      158.0
+    ],
+    "t0_monotonic_s": 174754.032346014
+  }
+}
