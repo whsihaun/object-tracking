@@ -119,6 +119,23 @@ def test_angle_limits_hold_and_ch15_never_outside():
     assert s["servo_clipped_ticks"] > 50 and clipped > 50 and outside > 10 and on > 10, (s["servo_clipped_ticks"], clipped, outside, on)
 
 
+def test_feedback_integral_held_while_clipped():
+    """Edge path with spot feedback: tilt is clipped at its upper limit nearly all run and the spot sits below
+    the ball, so the tilt spot error stays one-signed. The tilt integral must stay where it was before the
+    clipping (0) instead of winding up to i_max (before the fix it reached +4.0 deg within 0.4 s: --fake run
+    2026-12-12, log file time 21:49). Premise: clipped ticks, fresh tilt errors > 1 deg, and the pan integral
+    moving in the same run (the feedback ran)."""
+    rc, out, s = _sim("iwu", "--mode", "kf_lag", "--feedback", "--sim-ball-path", "edge", seconds="6")
+    assert rc == 0, out
+    rows = _rows("iwu")
+    clipped = sum(_true(r["clipped"]) for r in rows)
+    e_tilt_big = sum(float(r["fb_e_tilt"]) > 1.0 for r in rows if r["fb_e_tilt"])
+    i_pan = max(abs(float(r["i_pan"])) for r in rows)
+    i_tilt = max(abs(float(r["i_tilt"])) for r in rows)
+    assert clipped > 500 and e_tilt_big > 50 and i_pan > 0.1, (clipped, e_tilt_big, i_pan)
+    assert i_tilt < 0.05, i_tilt
+
+
 class _Schedule:
     """Policy: hold each (pan, tilt) target from its start time [s after the first tick]."""
     phase = "schedule"

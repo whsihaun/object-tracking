@@ -275,6 +275,20 @@ def test_commander_clips_to_limits_and_writes_pulses():
     assert not any(P.led_reg(P.LASER_CH) <= r < P.led_reg(P.LASER_CH) + 4 for r, _ in bus.writes)   # ch15 untouched
 
 
+def test_commander_reports_clipped_axes_and_ramp_lag():
+    from hw import limits as L
+    _, s = _servos()
+    c = ServoCommander(s, CALIB, (0.0, 0.0), L.LASER_TRACK_MAX_SPEED_DEG_S, L.LASER_TRACK_MAX_ACC_DEG_S2, 50.0)
+    out = c.step(0.0, 0.01, (5.0, -999.0))                    # tilt beyond its limit, pan inside
+    assert out["clipped_axes"] == (False, True) and out["clipped"], out
+    assert abs(out["lag_deg"][0] - (5.0 - out["pan_deg"])) < 1e-9, out
+    assert abs(out["lag_deg"][1] - (L.LASER_TILT_DEG[0] - out["tilt_deg"])) < 1e-9, out
+    assert out["lag_deg"][0] > 4.5 and out["lag_deg"][1] < -15.0, out    # first tick: far behind on both
+    for i in range(1, 300):                                   # 3 s: both reach their (limited) targets
+        out = c.step(i * 0.01, 0.01, (5.0, -999.0))
+    assert out["clipped_axes"] == (False, True) and max(abs(x) for x in out["lag_deg"]) < 1e-9, out
+
+
 def test_commander_never_faster_than_the_limit():
     from hw import limits as L
     _, s = _servos()
@@ -342,6 +356,42 @@ def test_feedback_integral_removes_bias_and_clamps():
     for k in range(2000):                          # spot stuck far away: the integral stops at i_max
         c2.step(k * 0.01, 0.01, ball, SpotObs(k * 0.01, R.true_pixel(-15, 0), ball))
     assert np.all(np.abs(c2.integral) <= 2.0 + 1e-9) and abs(c2.integral[0]) == 2.0
+
+
+def _fixed_err_steps(c, n, err_deg, clipped_axes=(False, False), lag_deg=(0.0, 0.0)):
+    """n ticks with the spot err_deg [deg] away from the ball; sync() reports the given servo stage state,
+    already before the first of them (the runner calls sync after each tick: the hold acts on the next)."""
+    ball = R.true_pixel(0.0, -5.0)
+    spot = R.true_pixel(0.0 - err_deg[0], -5.0 - err_deg[1])
+    c.sync(tuple(c.cmd), clipped_axes, lag_deg)
+    for k in range(n):
+        c.step(k * 0.01, 0.01, ball, SpotObs(k * 0.01, spot, ball))
+        c.sync(tuple(c.cmd), clipped_axes, lag_deg)
+
+
+def test_feedback_integral_held_on_a_clipped_axis():
+    cfg = TrackConfig(mode="ff", feedback=True, ki=2.0, kfb=0.0)
+    c = Controller(cfg, _aim(), (0, 0))
+    _fixed_err_steps(c, 1, (1.0, 1.0))                       # first tick: nothing reported yet, both integrate
+    i0 = c.integral.copy()
+    assert np.all(np.abs(i0) > 0.005), i0                    # premise: the error reaches the integral
+    _fixed_err_steps(c, 100, (1.0, 1.0), clipped_axes=(False, True))
+    assert abs(c.integral[1] - i0[1]) < 1e-12, (i0, c.integral)              # tilt clipped: held, not reset
+    assert c.integral[0] > i0[0] + 0.5, (i0, c.integral)                     # pan: keeps integrating
+
+
+def test_feedback_integral_held_while_the_ramp_lags():
+    cfg = TrackConfig(mode="ff", feedback=True, ki=2.0, kfb=0.0)
+    lag = cfg.i_freeze_lag_deg
+    c = Controller(cfg, _aim(), (0, 0))
+    _fixed_err_steps(c, 1, (1.0, 1.0))
+    i0 = c.integral.copy()
+    _fixed_err_steps(c, 100, (1.0, 1.0), lag_deg=(lag + 0.1, -(lag - 0.1)))  # pan lags past it, tilt just inside
+    assert abs(c.integral[0] - i0[0]) < 1e-12 and c.integral[1] > i0[1] + 0.5, (i0, c.integral)
+    _fixed_err_steps(c, 100, (1.0, 1.0), lag_deg=(-(lag + 0.1), 0.0))       # the sign of the lag does not matter
+    i1 = c.integral.copy()
+    _fixed_err_steps(c, 50, (1.0, 1.0))                                       # caught up: integrates again
+    assert c.integral[0] > i1[0] + 0.5, (i1, c.integral)
 
 
 def test_feedback_holds_integral_when_spot_missing():
