@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Hardware-free unit tests for src/track/ (docs/design/17 section 7). No training here.
+
+    .venv/bin/python tests/test_track_units.py
+"""
+from __future__ import annotations
+
+import json
+import math
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from src import kalman as K                       # noqa: E402
+from src import pca9685 as P                      # noqa: E402
+from src.track import aim_map as AM               # noqa: E402
+from src.track import predictor as PR             # noqa: E402
+from src.track import rig as R                    # noqa: E402
+from src.track import spot as SP                  # noqa: E402
+from src.track.config import KALMAN_PX, TrackConfig  # noqa: E402
+from src.track.controller import Controller, SpotObs  # noqa: E402
+from src.track.servo_cmd import ServoCommander, ramp_axis  # noqa: E402
+import _runner                                    # noqa: E402
+
+CALIB = {"pan": {"us_ref": 2000.0, "deg_ref": 0.0, "us_per_deg": 11.11}, "tilt": {"us_ref": 1500.0, "deg_ref": 0.0, "us_per_deg": -11.11}}
+
+
+# ---- aim map
+def test_aim_map_exact_quadratic_and_roundtrip():
+    uv, ang = R.fake_aim_samples(n=6)
+    m = AM.AimMap.fit(uv, ang)
+    # forward (angle -> px) is exactly quadratic; its inverse is only near-quadratic
+    assert m.meta["fit_rms_px"] < 0.01 and m.meta["fit_rms_deg"] < 0.1, m.meta
+    for p, t in ((3.0, -2.0), (-12.0, 1.0), (8.0, -9.0)):
+        u, v = R.true_pixel(p, t)
+        p2, t2 = m.angles(u, v)
+        assert abs(p2 - p) < 0.1 and abs(t2 - t) < 0.1, (p, t, p2, t2)
+
+
+def test_aim_map_noise_raises_residual():          # positive control
+    uv, ang = R.fake_aim_samples(n=6)
+    clean = AM.AimMap.fit(uv, ang).meta["fit_rms_px"]
+    noisy = AM.AimMap.fit(uv + np.random.default_rng(1).normal(0, 5, uv.shape), ang).meta["fit_rms_px"]
+    assert noisy > 10 * max(clean, 0.01), (clean, noisy)
+
+
+def test_aim_map_jacobian_matches_finite_difference():
+    uv, ang = R.fake_aim_samples(n=6)
+    m = AM.AimMap.fit(uv, ang)
+    u, v, e = 700.0, 300.0, 0.5
+    J = m.jacobian(u, v)
+    fd = np.array([[(m.angles(u + e, v)[i] - m.angles(u - e, v)[i]) / (2 * e),
+                    (m.angles(u, v + e)[i] - m.angles(u, v - e)[i]) / (2 * e)] for i in range(2)])
+    assert np.allclose(J, fd, atol=1e-6), (J, fd)
+    assert J[0, 0] > 0 and J[1, 1] < 0           # pan right = u up; tilt up = v down
+
+
+def test_aim_map_save_load_and_bad_input():
+    uv, ang = R.fake_aim_samples(n=4)
+    m = AM.AimMap.fit(uv, ang, {"x": 1})
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "m.json"
+        m.save(p)
+        m2 = AM.AimMap.load(p)
+        assert np.allclose(m2.angles(640, 360), m.angles(640, 360))
+    try:
+        AM.AimMap.fit(uv[:5], ang[:5]); raise AssertionError("5 pairs accepted")
+    except ValueError:
+        pass
+    line = np.array([[i, i] for i in range(12)], float)
+    try:
+        AM.Poly2.fit(line, line); raise AssertionError("collinear accepted")
+    except ValueError:
+        pass
+
+
+def test_grid_serpentine_inside():
+    g = AM.grid((-10, 10), (-5, 5), 3, 2)
+    assert len(g) == 6 and g[0][0] < g[2][0] and g[3][0] > g[5][0]
+    assert all(-9 <= p <= 9 and -4 <= t <= 4 for p, t in g)
+
+
+# ---- spot
+def _scene(spot=(500.3, 300.7), ball=None):
+    img = np.full((720, 1280, 3), 235, np.uint8)
+    if ball:
+        import cv2
+        cv2.circle(img, ball, 45, (20, 110, 230), -1)
+    if spot:
+        import cv2
+        c = (round(spot[0] * 16), round(spot[1] * 16))
+        cv2.circle(img, c, 5 * 16, R.SPOT_RIM_BGR, -1, cv2.LINE_AA, 4)
+        cv2.circle(img, c, 3 * 16, R.SPOT_BGR, -1, cv2.LINE_AA, 4)
+    return img
+
+
+def test_spot_found_subpixel():
+    s = SP.detect_spot(_scene(), (520, 290), 80)
+    assert s is not None and math.hypot(s.u - 500.3, s.v - 300.7) < 0.5, s
+
+
+def test_spot_on_ball_found():
+    s = SP.detect_spot(_scene(spot=(610.0, 405.0), ball=(600, 400)), (600, 400), 80)
+    assert s is not None and math.hypot(s.u - 610, s.v - 405) < 0.7, s
+
+
+def test_no_spot_is_none():
+    assert SP.detect_spot(_scene(spot=None), (500, 300), 80) is None
+    assert SP.detect_spot(_scene(spot=None, ball=(500, 300)), (500, 300), 80) is None
+    assert SP.detect_spot(_scene(), (900, 600), 80) is None          # spot outside the ROI
+
+
+def test_paint_out_only_on_ball():
+    img = _scene(spot=(610.0, 405.0), ball=(600, 400))
+    s = SP.detect_spot(img, (600, 400), 80)
+    out = SP.paint_out(img, s, (600, 400), 90)
+    assert out is not img and SP.detect_spot(out, (600, 400), 80) is None
+    far = SP.paint_out(img, SP.Spot(900, 600, 100, 20), (600, 400), 90)
+    assert far is img
+
+
+# ---- servo commands
+def test_ramp_reaches_without_overshoot():
+    for target in (10.0, -3.3, 0.7):
+        pos, vel, xs = 0.0, 0.0, [0.0]
+        for _ in range(300):
+            pos, vel = ramp_axis(pos, vel, target, 0.01, 200.0, 3000.0)
+            xs.append(pos)
+        xs = np.array(xs) * np.sign(target)
+        assert abs(xs[-1] - abs(target)) < 1e-9 and xs.max() <= abs(target) + 1e-9
+        v = np.diff(xs) / 0.01
+        a = np.diff(v) / 0.01
+        assert v.max() <= 200.0 + 1e-6
+        # the acceleration limit holds except the one tick that snaps onto the target (bounded at 2 a)
+        assert np.sum(np.abs(a) > 3000.0 * 1.0001) <= 1 and np.abs(a).max() <= 2 * 3000.0 + 1e-6, np.abs(a).max()
+
+
+def _servos():
+    bus = P.FakeBus()
+    s = P.PCA9685Servos(bus, channels=(P.PAN_CH, P.TILT_CH))
+    s.start()
+    return bus, s
+
+
+def test_commander_clips_to_limits_and_writes_pulses():
+    from hw import limits as L
+    bus, s = _servos()
+    c = ServoCommander(s, CALIB, (0.0, 0.0), 1e6, 1e9, 50.0)
+    out = None
+    for i in range(200):
+        out = c.step(i * 0.01, 0.01, (999.0, -999.0))
+    assert out["clipped"] and abs(out["pan_deg"] - L.LASER_PAN_DEG[1]) < 1e-6 and abs(out["tilt_deg"] - L.LASER_TILT_DEG[0]) < 1e-6
+    us = s.last_us[P.PAN_CH]
+    assert abs(us - min(L.LASER_SERVO_FIRST_RUN_US[1], 2000 + 11.11 * L.LASER_PAN_DEG[1])) < 1.0
+    assert c.writes <= 101                       # 50 Hz writes at 100 Hz ticks
+    assert not any(P.led_reg(P.LASER_CH) <= r < P.led_reg(P.LASER_CH) + 4 for r, _ in bus.writes)   # ch15 untouched
+
+
+# ---- controller
+def _aim():
+    uv, ang = R.fake_aim_samples(n=6)
+    return AM.AimMap.fit(uv, ang)
+
+
+def test_ff_aims_at_target():
+    aim = _aim()
+    c = Controller(TrackConfig(mode="ff"), aim, (0, 0))
+    u, v = R.true_pixel(5.0, -3.0)
+    d = c.step(0.0, 0.01, (u, v), None)
+    assert abs(d[0] - 5.0) < 0.1 and abs(d[1] + 3.0) < 0.1
+
+
+def test_feedback_integral_removes_bias_and_clamps():
+    aim = _aim()
+    cfg = TrackConfig(mode="ff", feedback=True, ki=5.0, kfb=0.0, i_max_deg=2.0)
+    c = Controller(cfg, aim, (0, 0))
+    ball = R.true_pixel(2.0, 0.0)
+    bias = np.array([1.0, 0.0])                   # the laser lands 1 deg right of where the map says
+    for k in range(400):
+        cmd = c.step(k * 0.01, 0.01, ball, SpotObs(k * 0.01, R.true_pixel(*(np.array(c.cmd) + bias)), ball))
+    assert abs(cmd[0] + bias[0] - 2.0) < 0.05, cmd
+    c2 = Controller(cfg, aim, (0, 0))
+    for k in range(2000):                          # spot stuck far away: the integral stops at i_max
+        c2.step(k * 0.01, 0.01, ball, SpotObs(k * 0.01, R.true_pixel(-15, 0), ball))
+    assert np.all(np.abs(c2.integral) <= 2.0 + 1e-9) and abs(c2.integral[0]) == 2.0
+
+
+def test_feedback_holds_integral_when_spot_missing():
+    c = Controller(TrackConfig(mode="ff", feedback=True), _aim(), (0, 0))
+    c.integral[:] = (0.5, -0.2)
+    c.step(10.0, 0.01, (640, 360), SpotObs(9.0, (600, 300), (640, 360)))   # 1 s old: no update
+    assert np.allclose(c.integral, (0.5, -0.2))
+
+
+def test_p_mode_converges_and_needs_spot():
+    aim = _aim()
+    c = Controller(TrackConfig(mode="p", kp=8.0), aim, (0, 0))
+    ball = R.true_pixel(4.0, -2.0)
+    for k in range(300):
+        c.step(k * 0.01, 0.01, ball, SpotObs(k * 0.01, R.true_pixel(*c.cmd), ball))
+    assert np.allclose(c.cmd, (4.0, -2.0), atol=0.1), c.cmd
+    before = c.cmd.copy()
+    c.step(5.0, 0.01, (100, 100), None)
+    assert np.allclose(c.cmd, before)
+
+
+# ---- predictor
+def _tracker_run(fn, n=120, fps=60.0):
+    tr = K.TargetTracker(KALMAN_PX)
+    out = []
+    for k in range(n):
+        t = 1.0 + k / fps
+        tr.step(t, fn(t))
+        out.append(t)
+    return tr, out
+
+
+def _tiny_model(window=4, hidden=3, bias=(0.1, -0.05)):
+    rng = np.random.default_rng(0)
+    H, F = hidden, len(PR.FEATURES)
+    a = {"w_ih": rng.normal(0, .3, (3 * H, F)), "w_hh": rng.normal(0, .3, (3 * H, H)), "b_ih": np.zeros(3 * H),
+         "b_hh": np.zeros(3 * H), "h1_w": np.zeros((5, H + 1)), "h1_b": np.zeros(5), "h2_w": np.zeros((2, 5)),
+         "h2_b": np.array(bias), "x_mean": np.zeros(F), "x_std": np.ones(F), "h_mean": np.array(0.0),
+         "h_std": np.array(1.0), "y_std": np.array([1.0, 1.0])}
+    return PR.GRUModel(a, {"window": window, "h_min_s": 0.0, "h_max_s": 0.5})
+
+
+def test_gru_numpy_matches_reference_equations():
+    m = _tiny_model()
+    x = np.random.default_rng(2).normal(0, 1, (4, 6))
+    a, H = m.a, m.hidden
+    h = np.zeros(H)
+    for xt in x:                                   # written out once more, gate by gate
+        r = 1 / (1 + np.exp(-(a["w_ih"][:H] @ xt + a["w_hh"][:H] @ h)))
+        z = 1 / (1 + np.exp(-(a["w_ih"][H:2*H] @ xt + a["w_hh"][H:2*H] @ h)))
+        nn = np.tanh(a["w_ih"][2*H:] @ xt + r * (a["w_hh"][2*H:] @ h))
+        h = (1 - z) * nn + z * h
+    assert np.allclose(m.encode(x), h)
+    assert np.allclose(m.head(h, 0.05), (0.1, -0.05))     # zero head weights -> the bias
+
+
+def test_model_npz_roundtrip():
+    m = _tiny_model()
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "m.npz"
+        np.savez(p, meta=np.array(json.dumps(m.meta)), **m.a)
+        m2 = PR.GRUModel.load(p)
+        x = np.ones((4, 6))
+        assert np.allclose(m2.head(m2.encode(x), 0.1), m.head(m.encode(x), 0.1))
+
+
+def test_kf_lag_leads_constant_velocity():
+    tr, ts = _tracker_run(lambda t: (300 + 200 * t, 200.0))
+    p = PR.Predictor("kf_lag", 0.06)
+    p.observe(ts[-1], (300 + 200 * ts[-1], 200.0), 90.0, tr)
+    now = ts[-1] + 0.01
+    (u, v), info = p.target(now)
+    want = 300 + 200 * (now + 0.06)
+    assert abs(u - want) < 1.0 and info["src"] == "ca", (u, want)
+    pk = PR.Predictor("kf", 0.06)
+    pk.observe(ts[-1], None, 90.0, tr)
+    assert abs(pk.target(now)[0][0] - (300 + 200 * ts[-1])) < 1.0
+
+
+def test_learned_adds_residual_and_falls_back():
+    tr = K.TargetTracker(KALMAN_PX)
+    p = PR.Predictor("learned", 0.05, _tiny_model(bias=(0.1, 0.0)))
+    for k in range(10):
+        t = 1 + k / 60
+        tr.step(t, (400.0, 300.0))
+        p.observe(t, (400.0, 300.0), 80.0, tr)
+    (u, _), info = p.target(t + 0.01)
+    assert info["src"] == "learned" and abs(u - (400 + 0.1 * 80)) < 0.5, (u, info)
+    pb = PR.Predictor("learned", 0.05, _tiny_model(bias=(2.0, 0.0)))   # implausible residual -> CA
+    tr2 = K.TargetTracker(KALMAN_PX)
+    for k in range(10):
+        t = 1 + k / 60
+        tr2.step(t, (400.0, 300.0))
+        pb.observe(t, (400.0, 300.0), 80.0, tr2)
+    (u2, _), info2 = pb.target(t + 0.01)
+    assert info2["src"] == "ca" and abs(u2 - 400) < 0.5 and pb.fallbacks == 1
+
+
+def test_ff_target_goes_stale():
+    tr, ts = _tracker_run(lambda t: (300.0, 200.0), n=5)
+    p = PR.Predictor("ff", 0.0)
+    p.observe(ts[-1], (300.0, 200.0), 80.0, tr)
+    assert p.target(ts[-1] + 0.1)[0] == (300.0, 200.0)
+    assert p.target(ts[-1] + 1.0)[0] is None
+
+
+def test_dataset_features_equal_runtime_features():
+    """train/dataset.py replay builds the same window as Predictor.observe (one definition of the input)."""
+    from train import dataset as DS
+    fps, n = 60.0, 80
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "r-cam-orin.csv"
+        rows = ["frame_ts,u_px,v_px,detected,diameter_px"]
+        for k in range(n):
+            t = k / fps
+            det = k % 17 != 5
+            rows.append(f"{t},{400 + 100 * math.sin(t * 3)},{300 + 50 * math.cos(t * 2)},{int(det)},{90 + 0.1 * k}" if det else f"{t},,,0,")
+        path.write_text("\n".join(rows) + "\n")
+        run = DS.load_run(path)
+        ds_windows = {k: w for k, _, w, _, _ in DS.replay(run, 4) if w is not None}
+        m = _tiny_model(window=4)
+        tr = K.TargetTracker(KALMAN_PX)
+        p = PR.Predictor("learned", 0.0, m)
+        for k in range(n):
+            z = None if np.isnan(run["u"][k]) else (run["u"][k], run["v"][k])
+            tr.step(run["t"][k], z)
+            p.observe(run["t"][k], z, None if np.isnan(run["d"][k]) else run["d"][k], tr)
+            if k in ds_windows:
+                assert np.allclose(np.array(p._rows), ds_windows[k]), k
+        data = DS.build([path], window=4, per_frame=2)
+        assert data is not None and data["X"].shape[1:] == (4, 6) and np.all(np.isfinite(data["Y"]))
+
+
+if __name__ == "__main__":
+    _runner.run(globals())
