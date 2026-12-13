@@ -94,6 +94,8 @@ PATTERNS = {
     "sweep_a_x2":  (110.0, 20, 3,  117.5, 20, 2,   10),
     "wide":        (110.0, 28, 12, 117.5, 40.5, 8, 3),   # the whole pattern box
     "wide_x2":     (110.0, 28, 6,  117.5, 40.5, 4, 5),
+    "wide_l20":    (110.0, 28, 20, 117.5, 40.5, 4, 3),   # wide_x2 with the lower joint 8.8 deg/s at most
+                                                         # (the new lower servo shakes when it moves fast)
     "full_10s":    (110.0, 28, 10, 117.5, 40.5, 2.5, 1),  # whole pattern box in 10 s: lower once, upper 4x
 }
 
