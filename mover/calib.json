@@ -1,6 +1,6 @@
 {
- "created": "2026-12-11 18:49",
- "run_id": "2026-12-11-1846-mover-align",
+ "created": "2026-12-14 05:53",
+ "run_id": "2026-12-14-0552-mover-align",
  "note": "q_deg = joint angle (lower q1 from horizontal, upper q2 relative to stick 1); us = pulse sent at that pose; design_deg = design servo angle of that pulse",
  "lower": {
   "points": [
@@ -12,8 +12,8 @@
    },
    {
     "q_deg": 90.0,
-    "us": 1344.44,
-    "design_deg": 76.0,
+    "us": 1508.89,
+    "design_deg": 90.8,
     "pose": "stick 1 stands VERTICAL"
    }
   ]
@@ -22,14 +22,14 @@
   "points": [
    {
     "q_deg": 0.0,
-    "us": 2388.89,
-    "design_deg": 170.0,
+    "us": 2240.14,
+    "design_deg": 156.61,
     "pose": "stick 2 is IN LINE with stick 1 (straight arm)"
    },
    {
     "q_deg": -90.0,
-    "us": 1277.78,
-    "design_deg": 70.0,
+    "us": 1084.59,
+    "design_deg": 52.61,
     "pose": "stick 2 is at a RIGHT ANGLE to stick 1, pointing to the right"
    }
   ]
