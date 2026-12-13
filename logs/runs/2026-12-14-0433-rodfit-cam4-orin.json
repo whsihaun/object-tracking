@@ -1,0 +1,142 @@
+{
+  "run_id": "2026-12-14-0433-rodfit-cam4",
+  "board": "jetson",
+  "csv": "2026-12-14-0433-rodfit-cam4-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "seq",
+    "dropped",
+    "diameter_px",
+    "circularity",
+    "candidates"
+  ],
+  "start_wall": "2026-12-14 04:33:41 +0900",
+  "start_monotonic_s": 284382.751715922,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "bc6f77c93d898b44d36c1fd2f5683befc752b22c",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-14-2026 04:33:42 RAM 2829/7607MB (lfb 10x4MB) SWAP 1/3804MB (cached 0MB) CPU [15%@1728,10%@1728,14%@1728,13%@1728,18%@1728,10%@1728] GR3D_FREQ 0% cpu@53.906C soc2@52.375C soc0@52.156C gpu@53.906C tj@53.906C soc1@53.125C VDD_IN 8160mW/8160mW VDD_CPU_GPU_CV 2007mW/2007mW VDD_SOC 2715mW/2715mW",
+  "cpu_clocks": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  },
+  "settings": {
+    "tool": "tools/vision_run.py",
+    "seconds": 3.0,
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=2 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "flip": 2,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 76,
+        "settle_s": 1.236626203986816,
+        "rg_first": 1.6400457916863078,
+        "bg_first": 0.7148540149496387,
+        "rg_at_lock": 1.0962193794185469,
+        "bg_at_lock": 1.0062565759526936,
+        "change_at_lock": 0.01847878901519254
+      }
+    },
+    "frames_dir": null,
+    "save_every_s": null,
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-14 04:33:46 +0900",
+  "end_monotonic_s": 284387.885289674,
+  "rows_written": 181,
+  "rows_dropped": 0,
+  "summary": {
+    "rows": 181,
+    "frames_captured": 181,
+    "dropped": 0,
+    "read_failures": 0,
+    "detected": 181,
+    "detect_rate": 1.0,
+    "proc_ms_mean": 3.3337424260960344,
+    "proc_ms_max": 7.796304998919368,
+    "processed_fps": 60.050530459646914,
+    "frame_gap_ms_max": 18.356601,
+    "t0_monotonic_s": 284384.763915831,
+    "exit": "normal",
+    "snapshot": "2026-12-14-0433-rodfit-cam4-last.jpg"
+  },
+  "cpu_clocks_end": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  }
+}

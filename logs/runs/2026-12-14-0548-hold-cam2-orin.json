@@ -1,0 +1,142 @@
+{
+  "run_id": "2026-12-14-0548-hold-cam2",
+  "board": "jetson",
+  "csv": "2026-12-14-0548-hold-cam2-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "seq",
+    "dropped",
+    "diameter_px",
+    "circularity",
+    "candidates"
+  ],
+  "start_wall": "2026-12-14 05:48:35 +0900",
+  "start_monotonic_s": 288876.649038294,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "bc6f77c93d898b44d36c1fd2f5683befc752b22c",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-14-2026 05:48:36 RAM 3161/7607MB (lfb 9x4MB) SWAP 1/3804MB (cached 0MB) CPU [11%@1728,19%@1728,12%@1728,6%@1728,14%@1728,12%@1728] GR3D_FREQ 0% cpu@56.468C soc2@55.468C soc0@54.937C gpu@56.937C tj@56.937C soc1@56C VDD_IN 8200mW/8200mW VDD_CPU_GPU_CV 2004mW/2004mW VDD_SOC 2715mW/2715mW",
+  "cpu_clocks": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  },
+  "settings": {
+    "tool": "tools/vision_run.py",
+    "seconds": 5.0,
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=2 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "flip": 2,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 85,
+        "settle_s": 1.3723350020009093,
+        "rg_first": 1.6509382189258162,
+        "bg_first": 0.7005533216080363,
+        "rg_at_lock": 1.1435650974783462,
+        "bg_at_lock": 1.0431924799532366,
+        "change_at_lock": 0.01934112784170075
+      }
+    },
+    "frames_dir": null,
+    "save_every_s": null,
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-14 05:48:42 +0900",
+  "end_monotonic_s": 288883.764327256,
+  "rows_written": 301,
+  "rows_dropped": 0,
+  "summary": {
+    "rows": 301,
+    "frames_captured": 301,
+    "dropped": 0,
+    "read_failures": 0,
+    "detected": 301,
+    "detect_rate": 1.0,
+    "proc_ms_mean": 3.427315141156353,
+    "proc_ms_max": 9.1625300119631,
+    "processed_fps": 60.0400070102392,
+    "frame_gap_ms_max": 21.637708,
+    "t0_monotonic_s": 288878.660778579,
+    "exit": "normal",
+    "snapshot": "2026-12-14-0548-hold-cam2-last.jpg"
+  },
+  "cpu_clocks_end": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  }
+}
