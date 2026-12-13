@@ -125,6 +125,45 @@ def test_header_records_actual_values():
         if shutil.which("tegrastats"):
             assert "RAM" in h["tegrastats"], h["tegrastats"]
         print(f"    nvpmodel: {h['nvpmodel'].splitlines()[0]} / tegrastats: {h['tegrastats'][:40]}...")
+        for key in ("cpu_clocks", "cpu_clocks_end"):                 # start and close (AGENTS.md 4-4)
+            c = h[key]
+            if G.CPUFREQ.is_dir():
+                assert c["policies"] and c["fixed"] in (True, False), c
+                for name, e in c["policies"].items():
+                    assert isinstance(e["min_khz"], int) and isinstance(e["max_khz"], int), (name, e)
+            else:
+                assert c["fixed"] is None and "error" in c, c
+        print(f"    cpu_clocks: fixed={h['cpu_clocks']['fixed']} "
+              + ", ".join(f"{n} {e['governor']} {e['min_khz']}-{e['max_khz']}"
+                          for n, e in h["cpu_clocks"]["policies"].items()))
+
+
+def _fake_cpufreq(d, min_khz, max_khz=1728000):
+    for name, cpus in (("policy0", "0 1 2 3"), ("policy4", "4 5")):
+        p = Path(d) / name
+        p.mkdir()
+        for f, v in (("related_cpus", cpus), ("scaling_governor", "schedutil"), ("scaling_min_freq", min_khz),
+                     ("scaling_max_freq", max_khz), ("cpuinfo_max_freq", max_khz), ("scaling_cur_freq", max_khz)):
+            (p / f).write_text(f"{v}\n")
+
+
+def test_cpu_clocks_tells_fixed_from_free():
+    with tempfile.TemporaryDirectory() as free, tempfile.TemporaryDirectory() as fixed:
+        _fake_cpufreq(free, 729600)                        # positive control: the 0358 run's free clock
+        c = G.cpu_clocks(free)
+        assert c["fixed"] is False, c
+        assert c["policies"]["policy0"] == {"cpus": "0 1 2 3", "governor": "schedutil", "min_khz": 729600,
+                                            "max_khz": 1728000, "hw_max_khz": 1728000, "cur_khz": 1728000}, c
+        assert c["policies"]["policy4"]["cpus"] == "4 5", c
+        _fake_cpufreq(fixed, 1728000)                      # after jetson_clocks: min raised to max
+        assert G.cpu_clocks(fixed)["fixed"] is True
+        (Path(fixed) / "policy4" / "scaling_min_freq").write_text("729600\n")   # one cluster left free
+        assert G.cpu_clocks(fixed)["fixed"] is False
+        (Path(fixed) / "policy4" / "scaling_min_freq").unlink()                 # unreadable -> unknown
+        c = G.cpu_clocks(fixed)
+        assert c["fixed"] is None and c["policies"]["policy4"]["min_khz"].startswith("unavailable"), c
+        missing = G.cpu_clocks(Path(free) / "absent")
+        assert missing["fixed"] is None and missing["policies"] == {} and "error" in missing, missing
 
 
 def test_full_queue_drops_and_counts_without_blocking():

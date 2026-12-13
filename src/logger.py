@@ -8,8 +8,10 @@ flushes once a second. The CSV has one header row and no comment lines, so
 
 The header `<run_id>-orin.json` is written when the run starts (so a crash still leaves it) and
 rewritten at close. It records actual values, not hashes: git commit and uncommitted files, Python,
-`nvpmodel -q`, one `tegrastats` line (AGENTS.md section 8), the run settings as given, and at close
-the rows written / dropped plus a caller summary (e.g. laser OFF counts per reason, docs/design/08).
+`nvpmodel -q`, one `tegrastats` line (AGENTS.md section 8), the CPU frequency settings per cluster
+(`cpu_clocks`: governor, min / max, `fixed` after `sudo jetson_clocks`), the run settings as given,
+and at close the rows written / dropped, a caller summary (e.g. laser OFF counts per reason,
+docs/design/08) and the CPU frequency settings again (`cpu_clocks_end`).
 
 Files: logs/runs/<run_id>-orin.csv / .json (assumption: same folder as the target mover logs,
 docs/design/16 section 8). An existing run is never overwritten. Written for this project: none of
@@ -57,6 +59,40 @@ def tegrastats_line() -> str:
     return lines[0].strip() if lines else f"unavailable: exit {p.returncode}: {p.stderr.strip()}"
 
 
+CPUFREQ = Path("/sys/devices/system/cpu/cpufreq")
+
+
+def cpu_clocks(root=CPUFREQ) -> dict:
+    """CPU frequency settings per cluster, read from sysfs without sudo (AGENTS.md 4-4).
+
+    A tegrastats line is one instant: under the schedutil governor it can show every core at the
+    maximum (the 2026-12-13 0358 run did), so it cannot tell a fixed clock from a free one.
+    `sudo jetson_clocks` raises scaling_min_freq to the maximum; `fixed` is True when every cluster's
+    min equals its max. Values in kHz as sysfs gives them. Never raises.
+    """
+    root = Path(root)
+    policies = sorted(root.glob("policy*")) if root.is_dir() else []
+    if not policies:
+        return {"fixed": None, "policies": {}, "error": f"no cpufreq policy under {root}"}
+    out = {}
+    for p in policies:
+        entry = {}
+        for key, name in (("cpus", "related_cpus"), ("governor", "scaling_governor"),
+                          ("min_khz", "scaling_min_freq"), ("max_khz", "scaling_max_freq"),
+                          ("hw_max_khz", "cpuinfo_max_freq"), ("cur_khz", "scaling_cur_freq")):
+            try:
+                text = (p / name).read_text().strip()
+            except OSError as e:
+                entry[key] = f"unavailable: {type(e).__name__}"
+                continue
+            entry[key] = int(text) if key.endswith("_khz") and text.isdigit() else text
+        out[p.name] = entry
+    mins = [e.get("min_khz") for e in out.values()]
+    maxs = [e.get("max_khz") for e in out.values()]
+    known = all(isinstance(v, int) for v in mins + maxs)
+    return {"fixed": all(a == b for a, b in zip(mins, maxs)) if known else None, "policies": out}
+
+
 def git_state() -> dict:
     sha = _command(["git", "-C", str(ROOT), "rev-parse", "HEAD"])
     status = _command(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"])
@@ -101,6 +137,7 @@ class RunLogger:
             "python": sys.version.split()[0], "platform": platform.platform(),
             **git_state(),
             "nvpmodel": _command(["nvpmodel", "-q"]), "tegrastats": tegrastats_line(),
+            "cpu_clocks": cpu_clocks(),
             "settings": dict(settings or {}), "status": "running",
         }
         self._write_header()
@@ -160,6 +197,7 @@ class RunLogger:
             "status": "closed", "end_wall": time.strftime("%Y-%m-%d %H:%M:%S %z"),
             "end_monotonic_s": time.monotonic(), "rows_written": self.rows_written,
             "rows_dropped": self.rows_dropped, "summary": dict(summary or {}),
+            "cpu_clocks_end": cpu_clocks(),         # a change during the run shows as a difference
         })
         self._write_header()
 
