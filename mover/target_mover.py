@@ -9,6 +9,7 @@ Run      : .venv/bin/python mover/target_mover.py                               
            .venv/bin/python mover/target_mover.py full_10s --direction-checked  (needs mover/calib.json)
            .venv/bin/python mover/target_mover.py --release                     (stop holding the pose)
            .venv/bin/python mover/target_mover.py sweep_first --dry-run         (fake PCA9685, no hardware)
+           .venv/bin/python mover/target_mover.py rand_sweep --seed 201 --direction-checked   (random, seeded)
 Stop     : Ctrl-C -> goes back slowly to the start pose and holds it (Ctrl-C again: holds where it is)
            Emergency stop = J7 (servo power)
 
@@ -45,6 +46,7 @@ import argparse
 import json
 import math
 import os
+import random
 import select
 import signal
 import sys
@@ -112,6 +114,33 @@ PATTERNS = {
 HOLD_SWEEPS = {
     "hold_sweep": ((138.0, 110.0, 82.0), 134.0, 24, 1.5, 2, 8.0, 3),   # 26 s a cycle, play 78 s
 }
+
+# Random sweeps (2026-12-14, student's choice "task 최대", plan approved, clock read 15:08): a seed draws the
+# whole play, so a seed is a fixed trajectory (AGENTS.md 8) and the seeds of training, validation and test
+# never overlap (RAND_SWEEP_SEEDS). Both joints move at once, unlike hold_sweep:
+#   upper: half-cosine moves between random points of upper_deg (at least upper_min_travel_deg apart), each
+#          with a random peak speed in upper_speed_deg_s, made longer if its peak acceleration would pass
+#          upper_acc_max_deg_s2; before a move, with probability upper_pause_p, a still pause in upper_pause_s.
+#          Velocity is 0 at every joint of two moves, so a reversal never jumps the speed.
+#   lower: holds lower_hold_s, then moves at a constant random speed in lower_speed_deg_s (at most 8 deg/s:
+#          the new lower servo shakes the ball above ~10 deg/s, 2026-12-14 05:55) to a random point of
+#          lower_deg at least lower_min_travel_deg away, and again.
+# Both run until play_s has passed and their current move or pause has ended; then the upper goes back to
+# the start at return_upper_speed_deg_s, then the lower at its top speed, so a play ends at the start pose.
+# The box is hold_sweep's (lower stations 82..138, upper 110..158): 0 % of the ball outside the laser work
+# area there (2026-12-14 13:56). Agent's assumptions, to be watched in the mover-only check: upper_acc_max
+# 800 deg/s^2 = 1.9 x hold_sweep's 421 (the laser then needs about 0.28 x 800 = 224 deg/s^2, ramp limit 800),
+# moves of 20 deg or more at 70..110 deg/s: 18 % of the upper ticks at 80 deg/s or more (hold_sweep 19.7 %).
+RAND_SWEEPS = {
+    "rand_sweep": {
+        "lower_deg": (82.0, 138.0), "upper_deg": (110.0, 158.0), "start_deg": (138.0, 158.0),
+        "upper_speed_deg_s": (70.0, 110.0), "upper_acc_max_deg_s2": 800.0, "upper_min_travel_deg": 20.0,
+        "upper_pause_p": 0.15, "upper_pause_s": (0.1, 0.5),
+        "lower_hold_s": (1.0, 4.0), "lower_speed_deg_s": (4.0, 8.0), "lower_min_travel_deg": 10.0,
+        "return_upper_speed_deg_s": 60.0, "play_s": 120.0,
+    },
+}
+RAND_SWEEP_SEEDS = {"train": tuple(range(1, 17)), "val": (101, 102, 103), "test": (201, 202, 203)}
 
 DT = 0.02                                       # 50 Hz, same as the PCA9685 output
 SLOW_SPEED = L.MOVER_FIRST_RUN_MAX_SPEED_DEG_S  # deg/s when moving to / back to the start pose
@@ -285,6 +314,123 @@ def check_hold_sweep(pattern, direction_checked):
         if top > vmax + 1e-9:
             problems.append(f"{label} peak speed {top:.1f} deg/s is above {vmax:g} deg/s")
     return problems
+
+
+def seed_split(seed):
+    """'train', 'val' or 'test' for a seed of RAND_SWEEP_SEEDS, None for any other seed."""
+    return next((k for k, v in RAND_SWEEP_SEEDS.items() if seed in v), None)
+
+
+def _half_cos(a, b, speed, acc_max):
+    """Ticks after a of a half-cosine move a -> b: peak speed at most `speed`, peak acceleration at most acc_max."""
+    d = abs(b - a)
+    t = max(math.pi * d / (2 * speed), math.sqrt(math.pi ** 2 * d / (2 * acc_max)))
+    n = max(2, math.ceil(t / DT - 1e-9))
+    return [a + (b - a) * (1 - math.cos(math.pi * k / n)) / 2 for k in range(1, n + 1)]
+
+
+def _line(a, b, speed):
+    """Ticks after a of a constant-speed move a -> b at `speed` at most (whole ticks)."""
+    n = max(1, math.ceil(abs(b - a) / (speed * DT) - 1e-9))
+    return [a + (b - a) * k / n for k in range(1, n + 1)]
+
+
+def _pick(rng, now, lo, hi, min_travel):
+    """A random point of lo..hi at least min_travel from now (always exists while hi - lo >= 2 min_travel)."""
+    for _ in range(1000):
+        b = rng.uniform(lo, hi)
+        if abs(b - now) >= min_travel:
+            return b
+    raise ValueError(f"no point of {lo:g}..{hi:g} is {min_travel:g} deg away from {now:g}")
+
+
+def rand_sweep_ticks(spec, seed):
+    """Commands (lower, upper) of a random-sweep pattern (RAND_SWEEPS) for one seed, one per 20 ms tick, from
+    the start pose back to it. Same seed, same list (random.Random: the same on every machine)."""
+    rng = random.Random(seed)
+    lo0, up0 = spec["start_deg"]
+    n_play = round(spec["play_s"] / DT)
+    up = []
+    u = up0
+    while len(up) < n_play:
+        if rng.random() < spec["upper_pause_p"]:
+            up += [u] * max(1, round(rng.uniform(*spec["upper_pause_s"]) / DT))
+        b = _pick(rng, u, *spec["upper_deg"], spec["upper_min_travel_deg"])
+        up += _half_cos(u, b, rng.uniform(*spec["upper_speed_deg_s"]), spec["upper_acc_max_deg_s2"])
+        u = b
+    lo = []
+    x = lo0
+    while len(lo) < len(up):
+        lo += [x] * max(1, round(rng.uniform(*spec["lower_hold_s"]) / DT))
+        if len(lo) >= len(up):
+            break
+        b = _pick(rng, x, *spec["lower_deg"], spec["lower_min_travel_deg"])
+        lo += _line(x, b, rng.uniform(*spec["lower_speed_deg_s"]))
+        x = b
+    n = max(len(up), len(lo))                         # both are still at the end: pad the shorter one
+    up += [up[-1]] * (n - len(up))
+    lo += [lo[-1]] * (n - len(lo))
+    back_u = _half_cos(up[-1], up0, spec["return_upper_speed_deg_s"], spec["upper_acc_max_deg_s2"]) if up[-1] != up0 else []
+    lo += [lo[-1]] * len(back_u)
+    up += back_u
+    back_l = _line(lo[-1], lo0, spec["lower_speed_deg_s"][1]) if lo[-1] != lo0 else []
+    up += [up0] * len(back_l)
+    lo += back_l
+    return [(lo0, up0)] + list(zip(lo, up))
+
+
+def command_problems(cmds, box, speed_caps, acc_cap_upper):
+    """Problems of a command list (lower, upper) at DT: a joint outside its box by less than the pattern
+    margin, a tick faster than its joint's cap, an upper acceleration above acc_cap_upper, or a pose whose
+    ball (mover/kinematics.py) leaves MOVER_BALL_AREA_MM or comes closer than MOVER_BALL_MIN_R_MM to the
+    shoulder. Empty = fine."""
+    margin = L.MOVER_PATTERN_MARGIN_DEG
+    problems = []
+    for label, j, rng, cap in (("lower", 0, box[0], speed_caps[0]), ("upper", 1, box[1], speed_caps[1])):
+        vals = [c[j] for c in cmds]
+        if min(vals) < rng[0] + margin or max(vals) > rng[1] - margin:
+            problems.append(f"{label} {min(vals):g}~{max(vals):g} is not {margin:g} deg inside {rng[0]:g}~{rng[1]:g}")
+        top = max(abs(b - a) for a, b in zip(vals, vals[1:])) / DT
+        if top > cap + 1e-6:
+            problems.append(f"{label} peak speed {top:.1f} deg/s is above {cap:g} deg/s")
+    u = [c[1] for c in cmds]
+    acc = max((abs(u[k + 1] - 2 * u[k] + u[k - 1]) for k in range(1, len(u) - 1)), default=0.0) / DT ** 2
+    if acc > acc_cap_upper * 1.001:
+        problems.append(f"upper peak acceleration {acc:.0f} deg/s^2 is above {acc_cap_upper:g} deg/s^2")
+    (h0, h1), (z0, z1) = L.MOVER_BALL_AREA_MM
+    bad = 0
+    for a, b in cmds:
+        q1, q2 = a - LOWER_OFFSET, b - UPPER_OFFSET
+        h, z = K.ball_mm(q1, q2)
+        bad += not (h0 <= h <= h1 and z0 <= z <= z1 and K.shoulder_distance_mm(q1, q2) >= L.MOVER_BALL_MIN_R_MM)
+    if bad:
+        problems.append(f"{bad} poses put the ball outside MOVER_BALL_AREA_MM or near the shoulder")
+    return problems
+
+
+def check_rand_sweep(spec, seed, direction_checked):
+    """Return a list of problems; empty means this seed's random sweep fits the pattern box of this run, keeps
+    the spec's speed and acceleration caps (and the run's speed limit) on every tick, and keeps the ball safe."""
+    if seed is None:
+        return ["a random sweep needs --seed"]
+    (lower, upper), vmax = pattern_ranges(direction_checked)
+    problems = []
+    for label, cap in (("upper", spec["upper_speed_deg_s"][1]), ("lower", spec["lower_speed_deg_s"][1]),
+                       ("return", spec["return_upper_speed_deg_s"])):
+        if cap > vmax:
+            problems.append(f"{label} speed cap {cap:g} deg/s is above the run's limit {vmax:g} deg/s")
+    for label, (a, b), rng in (("lower", spec["lower_deg"], lower), ("upper", spec["upper_deg"], upper)):
+        if a < rng[0] + L.MOVER_PATTERN_MARGIN_DEG or b > rng[1] - L.MOVER_PATTERN_MARGIN_DEG:
+            problems.append(f"{label} {a:g}~{b:g} is not {L.MOVER_PATTERN_MARGIN_DEG:g} deg inside {rng[0]:g}~{rng[1]:g}")
+    if problems:
+        return problems
+    try:
+        cmds = rand_sweep_ticks(spec, seed)
+    except ValueError as e:
+        return [str(e)]
+    caps = (min(vmax, spec["lower_speed_deg_s"][1]),
+            min(vmax, max(spec["upper_speed_deg_s"][1], spec["return_upper_speed_deg_s"])))
+    return command_problems(cmds, (lower, upper), caps, spec["upper_acc_max_deg_s2"])
 
 
 def reset_run():
@@ -601,8 +747,10 @@ def _interrupt(signum, frame):
 def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
     global drv, log, run_ranges, calib
     p = argparse.ArgumentParser(description="Swing the two target mover servos (Jetson PCA9685 #1 ch12 / ch13).")
-    p.add_argument("pattern", nargs="?", default="sweep_first", choices=list(PATTERNS) + list(HOLD_SWEEPS) + ["scan"],
+    p.add_argument("pattern", nargs="?", default="sweep_first", choices=list(PATTERNS) + list(HOLD_SWEEPS) + list(RAND_SWEEPS) + ["scan"],
                    help="a sweep pattern, or scan (grid over MOVER_SCAN_*, for the camera)")
+    p.add_argument("--seed", type=int, default=None,
+                   help="random sweeps only: the seed that draws the play (RAND_SWEEP_SEEDS: train / val / test)")
     p.add_argument("--direction-checked", action="store_true",
                    help="use the full limits; only after sweep_first showed both servos turn the expected way")
     p.add_argument("--release", action="store_true",
@@ -632,7 +780,11 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
     calib = None
     is_scan = args.pattern == "scan"
     is_hold_sweep = args.pattern in HOLD_SWEEPS
-    pattern = None if is_scan else (HOLD_SWEEPS[args.pattern] if is_hold_sweep else PATTERNS[args.pattern])
+    is_rand = args.pattern in RAND_SWEEPS
+    pattern = None if is_scan else (HOLD_SWEEPS[args.pattern] if is_hold_sweep
+                                     else RAND_SWEEPS[args.pattern] if is_rand else PATTERNS[args.pattern])
+    if args.seed is not None and not is_rand:
+        refuse([f"Refusing --seed with {args.pattern!r}: only random sweeps ({', '.join(RAND_SWEEPS)}) take a seed"])
     if args.align:
         if args.start_deg is not None:
             try:
@@ -655,6 +807,8 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
                 problems.append(str(e))
         elif is_hold_sweep:
             problems = check_hold_sweep(pattern, args.direction_checked)
+        elif is_rand:
+            problems = check_rand_sweep(pattern, args.seed, args.direction_checked)
         else:
             problems = check_pattern(pattern, args.direction_checked)
         if args.direction_checked and calib is None:
@@ -696,22 +850,27 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
         total = scan_ticks(points) * DT
     else:
         run_ranges, vmax = servo_ranges(args.direction_checked)
-        if is_hold_sweep:
-            commands = hold_sweep_ticks(pattern)
+        if is_hold_sweep or is_rand:
+            commands = rand_sweep_ticks(pattern, args.seed) if is_rand else hold_sweep_ticks(pattern)
             start_pose = commands[0]
             total = (len(commands) - 1) * DT
         else:
             lc, la, lt, uc, ua, ut, repeats = pattern
             start_pose = (lc + la, uc + ua)
             total = math.lcm(round(lt / DT), round(ut / DT)) * repeats * DT
-    run_id = args.run_id or time.strftime("%Y-%m-%d-%H%M") + f"-mover-{args.pattern}" + ("-dry" if args.dry_run else "")
+    run_id = args.run_id or (time.strftime("%Y-%m-%d-%H%M") + f"-mover-{args.pattern}"
+                             + (f"-s{args.seed}" if is_rand else "") + ("-dry" if args.dry_run else ""))
     out_dir = args.out_dir or (tempfile.mkdtemp(prefix="mover-dryrun-") if args.dry_run else None)
     scan_settings = None if not is_scan else {
         "points": len(points), "step_deg": L.MOVER_SCAN_STEP_DEG, "hold_s": L.MOVER_SCAN_HOLD_S,
         "min_ball_z_mm": L.MOVER_SCAN_MIN_BALL_Z_MM, "min_ball_r_mm": L.MOVER_BALL_MIN_R_MM, "home_deg": list(SCAN_HOME),
         "geometry_assumed_mm": {"l1": K.L1_MM, "l2": K.L2_MM, "shoulder": list(K.SHOULDER_MM)}}
-    settings = {"dry_run": args.dry_run, "pattern": args.pattern, "pattern_values": list(pattern or ()),
-                "pattern_kind": "scan" if is_scan else ("hold_sweep" if is_hold_sweep else "cos"),
+    settings = {"dry_run": args.dry_run, "pattern": args.pattern,
+                "pattern_values": dict(pattern) if is_rand else list(pattern or ()),
+                "pattern_kind": "scan" if is_scan else ("hold_sweep" if is_hold_sweep
+                                                        else "rand_sweep" if is_rand else "cos"),
+                "seed": args.seed, "seed_split": seed_split(args.seed) if is_rand else None,
+                "play_commands": len(commands) - 1 if (is_hold_sweep or is_rand) else None,
                 "scan": scan_settings,
                 "direction_checked": args.direction_checked, "ranges_deg": [list(r) for r in run_ranges],
                 "pattern_box_deg": None if is_scan else [list(r) for r in pattern_ranges(args.direction_checked)[0]],
@@ -746,7 +905,7 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
             if is_scan:
                 print(f"scan: {len(points)} grid points, hold {L.MOVER_SCAN_HOLD_S:g} s each")
                 play_scan(points, run_ranges)
-            elif is_hold_sweep:
+            elif is_hold_sweep or is_rand:
                 play_commands(commands)
             else:
                 play(pattern)

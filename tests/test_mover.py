@@ -352,6 +352,91 @@ def test_main_plays_a_hold_sweep_and_logs_its_kind():
     assert code2 == 0 and header2["settings"]["pattern_kind"] == "cos", "control: a cos pattern is logged as cos"
 
 
+def test_rand_sweep_seeded_fast_both_joints_and_inside():
+    spec = tm.RAND_SWEEPS["rand_sweep"]
+    splits = tm.RAND_SWEEP_SEEDS
+    all_seeds = [s for v in splits.values() for s in v]
+    assert len(all_seeds) == len(set(all_seeds)) and len(splits["train"]) >= 10, "seed sets overlap"
+    assert [tm.seed_split(s) for s in (1, 101, 201, 999)] == ["train", "val", "test", None]
+    (lo_rng, up_rng), vmax = tm.pattern_ranges(direction_checked=True)
+    m = L.MOVER_PATTERN_MARGIN_DEG
+    v_up, v_lo, a_up = spec["upper_speed_deg_s"][1], spec["lower_speed_deg_s"][1], spec["upper_acc_max_deg_s2"]
+    for seed in all_seeds:
+        assert tm.check_rand_sweep(spec, seed, True) == [], (seed, tm.check_rand_sweep(spec, seed, True))
+        assert tm.check_rand_sweep(spec, seed, False), seed                     # first-run limits: refused
+    for seed in (1, 101, 201):
+        cmds = tm.rand_sweep_ticks(spec, seed)
+        bus, rows = setup(direction_checked=True)
+        tm.play_commands(cmds)
+        lo, up = angles(rows, "lower"), angles(rows, "upper")
+        # preconditions: every command was sent and both joints moved
+        assert len(lo) == len(cmds) == tm.drv.commands // 2 >= spec["play_s"] / tm.DT, (seed, len(lo))
+        assert max(lo) - min(lo) > 20 and max(up) - min(up) > 20, seed
+        assert tm.clipped == 0 and tm.drv.clipped == 0, (seed, tm.clipped, tm.drv.clipped)
+        assert lo_rng[0] + m <= min(lo) and max(lo) <= lo_rng[1] - m, seed
+        assert up_rng[0] + m <= min(up) and max(up) <= up_rng[1] - m, seed
+        d_lo = [abs(b - a) / tm.DT for a, b in zip(lo, lo[1:])]
+        d_up = [abs(b - a) / tm.DT for a, b in zip(up, up[1:])]
+        acc = max(abs(up[k + 1] - 2 * up[k] + up[k - 1]) for k in range(1, len(up) - 1)) / tm.DT ** 2
+        assert max(d_lo) <= v_lo + 1e-6 and max(d_up) <= min(vmax, v_up) + 1e-6 and acc <= a_up * 1.001, seed
+        both = sum(a > 1e-9 and b > 1e-9 for a, b in zip(d_lo, d_up)) / len(d_lo)
+        fast = sum(d >= 80 for d in d_up) / len(d_up)
+        assert both > 0.3 and fast > 0.1 and max(d_up) > 100, (seed, both, fast, max(d_up))   # the harder task
+        assert (lo[0], up[0]) == (lo[-1], up[-1]) == spec["start_deg"], seed
+        assert all(ball_safe(a - tm.LOWER_OFFSET, b - tm.UPPER_OFFSET) for a, b in zip(lo, up)), seed
+        stray = [(r, v) for r, v in bus.writes if r not in MOVER_REGS | CHIP_REGS]
+        assert stray == [], (seed, stray[:4])
+        SEEN["commands"] += tm.drv.commands
+        print(f"    seed {seed} ({tm.seed_split(seed)}): {len(lo)} commands ({(len(lo) - 1) * tm.DT:.1f} s), upper at "
+              f"most {max(d_up):.1f} deg/s and {acc:.0f} deg/s^2, {fast:.0%} of ticks >= 80 deg/s, both joints "
+              f"moving {both:.0%}, lower at most {max(d_lo):.1f} deg/s")
+    # same seed, same list (also in a fresh interpreter); another seed, another list
+    a, b, c = tm.rand_sweep_ticks(spec, 7), tm.rand_sweep_ticks(spec, 7), tm.rand_sweep_ticks(spec, 8)
+    assert a == b and a != c
+    code = ("import sys; sys.path.insert(0, '.'); import mover.target_mover as tm; "
+            "print(repr(tm.rand_sweep_ticks(tm.RAND_SWEEPS['rand_sweep'], 7)[1:400:37]))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    assert out.strip() == repr(a[1:400:37]), "a fresh interpreter draws another list"
+    # positive controls: each problem must be found
+    box = (lo_rng, up_rng)
+    base = [(110.0, 130.0)] * 5
+    jump = base + [(110.0, 135.0)] + [(110.0, 135.0)] * 5                         # upper 250 deg/s in one tick
+    assert any("upper peak speed" in p for p in tm.command_problems(jump, box, (8, 110), 800))
+    kick = base + [(110.0, 130.0 + 2.0 * k) for k in range(1, 6)] + [(110.0, 140.0)] * 5   # 100 deg/s, 5000 deg/s^2
+    pk = tm.command_problems(kick, box, (8, 110), 800)
+    assert any("acceleration" in p for p in pk) and not any("speed" in p for p in pk), pk
+    out_box = base + [(145.0, 130.0)]
+    assert any("lower" in p and "inside" in p for p in tm.command_problems(out_box, box, (1000, 1000), 1e9))
+    wide = ((0.0, 180.0), (0.0, 180.0))
+    unsafe = next((a, b) for a in range(0, 181, 5) for b in range(0, 181, 5)
+                  if not ball_safe(a - tm.LOWER_OFFSET, b - tm.UPPER_OFFSET))
+    assert any("ball" in p for p in tm.command_problems(base + [unsafe], wide, (1e6, 1e6), 1e12)), unsafe
+    assert tm.check_rand_sweep(spec, None, True) == ["a random sweep needs --seed"]
+    assert any("above the run's limit" in p for p in tm.check_rand_sweep(dict(spec, upper_speed_deg_s=(70.0, 130.0)), 1, True))
+    assert any("upper" in p and "inside" in p for p in tm.check_rand_sweep(dict(spec, upper_deg=(110.0, 161.0)), 1, True))
+    assert any("no point" in p for p in tm.check_rand_sweep(dict(spec, upper_min_travel_deg=50.0), 1, True))  # > 48 deg range
+
+
+def test_main_plays_a_rand_sweep_and_logs_its_seed():
+    code, lines, rows, header = run_main(["rand_sweep", "--seed", "201", "--dry-run", "--direction-checked"],
+                                         P.FakeBus(), calib=DESIGN_CALIB)
+    play = [r for r in rows if r["phase"] == "play"]
+    expect = tm.rand_sweep_ticks(tm.RAND_SWEEPS["rand_sweep"], 201)
+    assert code == 0 and len(play) == len(expect) > 0, (code, len(play), lines[-5:])
+    assert all(abs(float(r["lower_deg"]) - a) < 1e-3 and abs(float(r["upper_deg"]) - b) < 1e-3
+               for r, (a, b) in zip(play, expect)), "logged play differs from the command list"
+    st = header["settings"]
+    assert (st["pattern_kind"], st["seed"], st["seed_split"], st["play_commands"]) == ("rand_sweep", 201, "test",
+                                                                                        len(expect) - 1), st
+    assert st["pattern_values"]["upper_acc_max_deg_s2"] == tm.RAND_SWEEPS["rand_sweep"]["upper_acc_max_deg_s2"]
+    assert sum(int(r["clipped"]) for r in rows) == 0
+    code2, lines2, _, _ = run_main(["rand_sweep", "--dry-run", "--direction-checked"], P.FakeBus(), calib=DESIGN_CALIB)
+    assert code2 == 1 and any("needs --seed" in x for x in lines2), lines2[-3:]
+    code3, lines3, _, _ = run_main(["hold_sweep", "--seed", "1", "--dry-run", "--direction-checked"], P.FakeBus(),
+                                   calib=DESIGN_CALIB)
+    assert code3 == 1 and any("Refusing --seed" in x for x in lines3), lines3[-3:]
+
+
 def test_same_commands_every_run():
     bus1, first = setup(direction_checked=True)
     tm.play(tm.PATTERNS["sweep_a"])
