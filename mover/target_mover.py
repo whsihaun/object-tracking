@@ -96,6 +96,9 @@ PATTERNS = {
     "wide_x2":     (110.0, 28, 6,  117.5, 40.5, 4, 5),
     "wide_l20":    (110.0, 28, 20, 117.5, 40.5, 4, 3),   # wide_x2 with the lower joint 8.8 deg/s at most
                                                          # (the new lower servo shakes when it moves fast)
+    "wide_l20_u110": (110.0, 28, 20, 134.0, 24, 4, 3),   # wide_l20 with the upper joint 110..158 (was 77..158):
+                                                         # at upper 77 the ball aims below the laser work area
+                                                         # (16 % of play frames, 2026-12-14 12:58 / 13:07)
     "full_10s":    (110.0, 28, 10, 117.5, 40.5, 2.5, 1),  # whole pattern box in 10 s: lower once, upper 4x
 }
 
