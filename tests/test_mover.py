@@ -290,6 +290,68 @@ def test_bad_pattern_refused_and_cut_reported():
     assert sum(r["clipped"] for r in rows) == tm.clipped, "every cut command is marked in the log"
 
 
+def test_hold_sweep_upper_moves_only_while_the_lower_stops():
+    for name, pattern in tm.HOLD_SWEEPS.items():
+        assert tm.check_hold_sweep(pattern, True) == [], (name, tm.check_hold_sweep(pattern, True))
+        assert tm.check_hold_sweep(pattern, False), name                      # first-run limits: refused
+        stations, uc, ua, ut, sweeps, speed, repeats = pattern
+        bus, rows = setup(direction_checked=True)
+        tm.play_commands(tm.hold_sweep_ticks(pattern))
+        lo, up = angles(rows, "lower"), angles(rows, "upper")
+        n_u = round(ut / tm.DT)
+        route = list(stations) + list(stations[-2:0:-1])
+        moves = sum(round(abs(b - a) / (speed * tm.DT)) for a, b in zip(route, route[1:] + route[:1]))
+        cycle = len(route) * n_u * sweeps + moves
+        # preconditions: commands were sent and both joints moved
+        assert len(lo) == len(up) == 1 + repeats * cycle == tm.drv.commands // 2, (name, len(lo))
+        assert max(lo) - min(lo) > 0 and max(up) - min(up) > 0, name
+        assert tm.clipped == 0 and tm.drv.clipped == 0, (name, tm.clipped, tm.drv.clipped)
+        (lo_rng, up_rng), vmax = tm.pattern_ranges(direction_checked=True)
+        m = L.MOVER_PATTERN_MARGIN_DEG
+        assert lo_rng[0] + m <= min(lo) and max(lo) <= lo_rng[1] - m, name
+        assert up_rng[0] + m <= min(up) and max(up) <= up_rng[1] - m, name
+        d_lo = [b - a for a, b in zip(lo, lo[1:])]
+        d_up = [b - a for a, b in zip(up, up[1:])]
+        assert not any(abs(a) > 1e-9 and abs(b) > 1e-9 for a, b in zip(d_lo, d_up)), "both joints moved in one tick"
+        assert all(abs(abs(d) / tm.DT - speed) < 1e-6 for d in d_lo if abs(d) > 1e-9), "lower move speed"
+        assert all(lo[k] in stations for k in range(len(d_up)) if abs(d_up[k]) > 1e-9), "upper swept off a station"
+        assert max(abs(d) for d in d_up) / tm.DT <= min(vmax, ua * 2 * math.pi / ut) + 1e-6, name
+        assert sum(abs(d) > 1e-9 for d in d_up) > 0 and sum(abs(d) > 1e-9 for d in d_lo) > 0, name
+        assert all(abs(lo[k] - lo[k + cycle]) < 1e-9 and abs(up[k] - up[k + cycle]) < 1e-9
+                   for k in range(len(lo) - cycle)), "cycles differ"
+        assert (lo[0], up[0]) == (lo[-1], up[-1]) == (stations[0], uc + ua), name
+        assert all(ball_safe(a - tm.LOWER_OFFSET, b - tm.UPPER_OFFSET) for a, b in zip(lo, up)), name
+        stray = [(r, v) for r, v in bus.writes if r not in MOVER_REGS | CHIP_REGS]
+        assert stray == [], (name, stray[:4])
+        SEEN["commands"] += tm.drv.commands
+        print(f"    {name}: {len(lo)} commands ({(len(lo) - 1) * tm.DT:g} s), upper at most "
+              f"{max(abs(d) for d in d_up) / tm.DT:.1f} deg/s, lower {speed:g} deg/s between stations")
+    # positive controls: each must be refused
+    base = tm.HOLD_SWEEPS["hold_sweep"]
+    fast = (base[0], 134.0, 24, 0.5, 2, 8.0, 1)                       # upper 301.6 deg/s
+    assert any("upper peak speed" in p for p in tm.check_hold_sweep(fast, True)), tm.check_hold_sweep(fast, True)
+    wide = ((145.0, 110.0), 134.0, 24, 1.5, 2, 8.0, 1)                # station outside the visible box
+    assert any("lower" in p and "inside" in p for p in tm.check_hold_sweep(wide, True))
+    assert tm.check_hold_sweep((base[0], 134.0, 24, 1.51, 2, 8.0, 1), True)     # not whole ticks
+    assert tm.check_hold_sweep(((), 134.0, 24, 1.5, 2, 8.0, 1), True)            # no station
+    assert tm.check_hold_sweep((base[0], 134.0, 24, 1.5, 2, 200.0, 1), True)     # lower 200 deg/s
+
+
+def test_main_plays_a_hold_sweep_and_logs_its_kind():
+    bus = P.FakeBus()
+    code, lines, rows, header = run_main(["hold_sweep", "--dry-run", "--direction-checked"], bus, calib=DESIGN_CALIB)
+    play = [r for r in rows if r["phase"] == "play"]
+    expect = tm.hold_sweep_ticks(tm.HOLD_SWEEPS["hold_sweep"])
+    assert code == 0 and len(play) == len(expect) > 0, (code, len(play), lines[-5:])
+    assert all(abs(float(r["lower_deg"]) - a) < 1e-3 and abs(float(r["upper_deg"]) - b) < 1e-3
+               for r, (a, b) in zip(play, expect)), "logged play differs from the command list"
+    assert header["settings"]["pattern_kind"] == "hold_sweep" and header["settings"]["pattern"] == "hold_sweep"
+    assert sum(int(r["clipped"]) for r in rows) == 0
+    code2, _, rows2, header2 = run_main(["wide_l20_u110", "--dry-run", "--direction-checked"], P.FakeBus(),
+                                        calib=DESIGN_CALIB)
+    assert code2 == 0 and header2["settings"]["pattern_kind"] == "cos", "control: a cos pattern is logged as cos"
+
+
 def test_same_commands_every_run():
     bus1, first = setup(direction_checked=True)
     tm.play(tm.PATTERNS["sweep_a"])

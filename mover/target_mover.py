@@ -102,6 +102,17 @@ PATTERNS = {
     "full_10s":    (110.0, 28, 10, 117.5, 40.5, 2.5, 1),  # whole pattern box in 10 s: lower once, upper 4x
 }
 
+# Hold-and-sweep patterns (2026-12-14, student's choice, clock read 13:51): the lower joint stops at each
+# station while the upper joint alone sweeps fast (cos, starting and ending at centre + amplitude), then the
+# lower joint alone moves at a constant speed to the next station, the upper holding centre + amplitude (the
+# new lower servo shakes the ball above ~10 deg/s, 2026-12-14 05:55). Stations are visited there and back
+# (138 -> 110 -> 82 -> 110 -> 138), so every cycle closes at the start pose (first station, upper high).
+# name: (stations, upper centre, amplitude, period s, sweeps per stop, lower move speed deg/s, repeats),
+# servo degrees. Upper 110..158 as wide_l20_u110 (inside the laser work area); 1.5 s = 100.5 deg/s at most.
+HOLD_SWEEPS = {
+    "hold_sweep": ((138.0, 110.0, 82.0), 134.0, 24, 1.5, 2, 8.0, 3),   # 26 s a cycle, play 78 s
+}
+
 DT = 0.02                                       # 50 Hz, same as the PCA9685 output
 SLOW_SPEED = L.MOVER_FIRST_RUN_MAX_SPEED_DEG_S  # deg/s when moving to / back to the start pose
 JUMP_SETTLE_S = 1.0                             # hold after the first (jumping) command
@@ -232,6 +243,50 @@ def check_pattern(pattern, direction_checked):
     return problems
 
 
+def hold_sweep_ticks(pattern):
+    """Commands (lower, upper) of a hold-sweep pattern (HOLD_SWEEPS), one per 20 ms tick, from the start
+    pose (first station, upper at centre + amplitude) back to it."""
+    stations, uc, ua, ut, sweeps, speed, repeats = pattern
+    n_u = round(ut / DT)
+    route = list(stations) + list(stations[-2:0:-1])     # there and back, the ends once
+    out = [(stations[0], uc + ua)]
+    for _ in range(repeats):
+        for i, s in enumerate(route):
+            for k in range(1, n_u * sweeps + 1):          # upper alone; ends at uc + ua again
+                out.append((s, uc + ua * math.cos(2 * math.pi * (k % n_u) / n_u)))
+            nxt = route[(i + 1) % len(route)]
+            m = round(abs(nxt - s) / (speed * DT))
+            for k in range(1, m + 1):                     # lower alone, constant speed
+                out.append((s + (nxt - s) * k / m, uc + ua))
+    return out
+
+
+def check_hold_sweep(pattern, direction_checked):
+    """Return a list of problems; empty means the hold-sweep pattern fits the pattern box of this run and
+    no tick moves a joint faster than the run's speed limit."""
+    stations, uc, ua, ut, sweeps, speed, repeats = pattern
+    problems = []
+    if not stations:
+        problems.append("no station")
+    if abs(ut / DT - round(ut / DT)) > 1e-9 or round(ut / DT) < 2:
+        problems.append(f"upper period {ut:g} s is not a whole number (>= 2) of {DT * 1000:g} ms ticks")
+    if sweeps < 1 or repeats < 1 or speed <= 0:
+        problems.append("sweeps and repeats must be at least 1 and the move speed above 0")
+    if problems:
+        return problems
+    (lower, upper), vmax = pattern_ranges(direction_checked)
+    margin = L.MOVER_PATTERN_MARGIN_DEG
+    cmds = hold_sweep_ticks(pattern)
+    for label, j, rng in (("lower", 0, lower), ("upper", 1, upper)):
+        vals = [c[j] for c in cmds]
+        if min(vals) < rng[0] + margin or max(vals) > rng[1] - margin:
+            problems.append(f"{label} {min(vals):g}~{max(vals):g} is not {margin:g} deg inside {rng[0]:g}~{rng[1]:g}")
+        top = max(abs(b - a) for a, b in zip(vals, vals[1:])) / DT
+        if top > vmax + 1e-9:
+            problems.append(f"{label} peak speed {top:.1f} deg/s is above {vmax:g} deg/s")
+    return problems
+
+
 def reset_run():
     """Fresh counters and schedule for a run (main() and the tests)."""
     global clipped, ticks, next_tick, t0, pose
@@ -304,6 +359,12 @@ def play(pattern):
     for k in range(total + 1):
         set_angles(lc + la * math.cos(2 * math.pi * (k % n_l) / n_l),
                    uc + ua * math.cos(2 * math.pi * (k % n_u) / n_u))
+
+
+def play_commands(commands):
+    """Play a precomputed command list (hold_sweep_ticks), one command per 20 ms tick."""
+    for lo, up in commands:
+        set_angles(lo, up)
 
 
 def scan_ranges():
@@ -540,7 +601,7 @@ def _interrupt(signum, frame):
 def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
     global drv, log, run_ranges, calib
     p = argparse.ArgumentParser(description="Swing the two target mover servos (Jetson PCA9685 #1 ch12 / ch13).")
-    p.add_argument("pattern", nargs="?", default="sweep_first", choices=list(PATTERNS) + ["scan"],
+    p.add_argument("pattern", nargs="?", default="sweep_first", choices=list(PATTERNS) + list(HOLD_SWEEPS) + ["scan"],
                    help="a sweep pattern, or scan (grid over MOVER_SCAN_*, for the camera)")
     p.add_argument("--direction-checked", action="store_true",
                    help="use the full limits; only after sweep_first showed both servos turn the expected way")
@@ -570,7 +631,8 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
         refuse([f"Refusing to run: hw/limits.py PCA_CHANNEL_OWNER gives {owners}, not the mover."])
     calib = None
     is_scan = args.pattern == "scan"
-    pattern = None if is_scan else PATTERNS[args.pattern]
+    is_hold_sweep = args.pattern in HOLD_SWEEPS
+    pattern = None if is_scan else (HOLD_SWEEPS[args.pattern] if is_hold_sweep else PATTERNS[args.pattern])
     if args.align:
         if args.start_deg is not None:
             try:
@@ -591,6 +653,8 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
                 scan_ticks(scan_points())
             except ValueError as e:
                 problems.append(str(e))
+        elif is_hold_sweep:
+            problems = check_hold_sweep(pattern, args.direction_checked)
         else:
             problems = check_pattern(pattern, args.direction_checked)
         if args.direction_checked and calib is None:
@@ -632,9 +696,14 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
         total = scan_ticks(points) * DT
     else:
         run_ranges, vmax = servo_ranges(args.direction_checked)
-        lc, la, lt, uc, ua, ut, repeats = pattern
-        start_pose = (lc + la, uc + ua)
-        total = math.lcm(round(lt / DT), round(ut / DT)) * repeats * DT
+        if is_hold_sweep:
+            commands = hold_sweep_ticks(pattern)
+            start_pose = commands[0]
+            total = (len(commands) - 1) * DT
+        else:
+            lc, la, lt, uc, ua, ut, repeats = pattern
+            start_pose = (lc + la, uc + ua)
+            total = math.lcm(round(lt / DT), round(ut / DT)) * repeats * DT
     run_id = args.run_id or time.strftime("%Y-%m-%d-%H%M") + f"-mover-{args.pattern}" + ("-dry" if args.dry_run else "")
     out_dir = args.out_dir or (tempfile.mkdtemp(prefix="mover-dryrun-") if args.dry_run else None)
     scan_settings = None if not is_scan else {
@@ -642,6 +711,7 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
         "min_ball_z_mm": L.MOVER_SCAN_MIN_BALL_Z_MM, "min_ball_r_mm": L.MOVER_BALL_MIN_R_MM, "home_deg": list(SCAN_HOME),
         "geometry_assumed_mm": {"l1": K.L1_MM, "l2": K.L2_MM, "shoulder": list(K.SHOULDER_MM)}}
     settings = {"dry_run": args.dry_run, "pattern": args.pattern, "pattern_values": list(pattern or ()),
+                "pattern_kind": "scan" if is_scan else ("hold_sweep" if is_hold_sweep else "cos"),
                 "scan": scan_settings,
                 "direction_checked": args.direction_checked, "ranges_deg": [list(r) for r in run_ranges],
                 "pattern_box_deg": None if is_scan else [list(r) for r in pattern_ranges(args.direction_checked)[0]],
@@ -676,6 +746,8 @@ def main(argv=None, bus=None, model_path="/proc/device-tree/model", keys=None):
             if is_scan:
                 print(f"scan: {len(points)} grid points, hold {L.MOVER_SCAN_HOLD_S:g} s each")
                 play_scan(points, run_ranges)
+            elif is_hold_sweep:
+                play_commands(commands)
             else:
                 play(pattern)
             summary["exit"] = "normal"
