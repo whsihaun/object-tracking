@@ -1,0 +1,111 @@
+device: cuda (NVIDIA GeForce RTX 5070 Ti), torch 2.11.0+cu128
+reading 19 logs and replaying the tracker (about 2 s a log) ...
+streams built in 6 s
+stream: 16 train runs (144127 frames), 3 val runs; train rows beyond +-6.0 sigma 0.021 %
+epoch   1/100  train 1.0140  val 0.7794 *  (86 pieces)  1 s, about 108 s left
+epoch   2/100  train 0.7197  val 0.6677 *  (86 pieces)  2 s, about 86 s left
+epoch   3/100  train 0.5672  val 0.4934 *  (87 pieces)  2 s, about 78 s left
+epoch   4/100  train 0.4334  val 0.3813 *  (87 pieces)  3 s, about 74 s left
+epoch   5/100  train 0.3302  val 0.3009 *  (85 pieces)  4 s, about 71 s left
+epoch   6/100  train 0.2548  val 0.2231 *  (85 pieces)  6 s, about 93 s left
+epoch   7/100  train 0.1977  val 0.1830 *  (87 pieces)  7 s, about 88 s left
+epoch   8/100  train 0.1658  val 0.1569 *  (85 pieces)  7 s, about 83 s left
+epoch   9/100  train 0.1434  val 0.1306 *  (84 pieces)  8 s, about 80 s left
+epoch  10/100  train 0.1235  val 0.1211 *  (86 pieces)  9 s, about 77 s left
+epoch  11/100  train 0.1171  val 0.1113 *  (84 pieces)  9 s, about 74 s left
+epoch  12/100  train 0.1077  val 0.1122    (87 pieces)  10 s, about 72 s left
+epoch  13/100  train 0.1037  val 0.0997 *  (85 pieces)  10 s, about 70 s left
+epoch  14/100  train 0.0978  val 0.0937 *  (85 pieces)  11 s, about 68 s left
+epoch  15/100  train 0.0941  val 0.0911 *  (86 pieces)  12 s, about 67 s left
+epoch  16/100  train 0.0911  val 0.0918    (85 pieces)  12 s, about 65 s left
+epoch  17/100  train 0.0900  val 0.0900 *  (87 pieces)  13 s, about 64 s left
+epoch  18/100  train 0.0884  val 0.0896 *  (86 pieces)  14 s, about 63 s left
+epoch  19/100  train 0.0861  val 0.0897    (83 pieces)  14 s, about 61 s left
+epoch  20/100  train 0.0832  val 0.0823 *  (86 pieces)  15 s, about 60 s left
+epoch  21/100  train 0.0806  val 0.0811 *  (87 pieces)  16 s, about 59 s left
+epoch  22/100  train 0.0790  val 0.0787 *  (87 pieces)  16 s, about 58 s left
+epoch  23/100  train 0.0766  val 0.0784 *  (84 pieces)  17 s, about 57 s left
+epoch  24/100  train 0.0749  val 0.0783 *  (86 pieces)  18 s, about 56 s left
+epoch  25/100  train 0.0740  val 0.0825    (84 pieces)  18 s, about 55 s left
+epoch  26/100  train 0.0719  val 0.0742 *  (84 pieces)  19 s, about 54 s left
+epoch  27/100  train 0.0701  val 0.0731 *  (88 pieces)  20 s, about 53 s left
+epoch  28/100  train 0.0671  val 0.0707 *  (88 pieces)  20 s, about 52 s left
+epoch  29/100  train 0.0680  val 0.0729    (84 pieces)  21 s, about 51 s left
+epoch  30/100  train 0.0672  val 0.0749    (82 pieces)  21 s, about 50 s left
+epoch  31/100  train 0.0663  val 0.0724    (81 pieces)  22 s, about 49 s left
+epoch  32/100  train 0.0653  val 0.0682 *  (85 pieces)  23 s, about 48 s left
+epoch  33/100  train 0.0613  val 0.0700    (84 pieces)  23 s, about 47 s left
+epoch  34/100  train 0.0632  val 0.0699    (85 pieces)  24 s, about 47 s left
+epoch  35/100  train 0.0614  val 0.0701    (86 pieces)  25 s, about 46 s left
+epoch  36/100  train 0.0602  val 0.0688    (87 pieces)  25 s, about 45 s left
+epoch  37/100  train 0.0597  val 0.0686    (84 pieces)  26 s, about 44 s left
+epoch  38/100  train 0.0589  val 0.0675 *  (86 pieces)  27 s, about 43 s left
+epoch  39/100  train 0.0570  val 0.0696    (86 pieces)  27 s, about 43 s left
+epoch  40/100  train 0.0557  val 0.0682    (85 pieces)  28 s, about 42 s left
+epoch  41/100  train 0.0551  val 0.0668 *  (85 pieces)  29 s, about 41 s left
+epoch  42/100  train 0.0534  val 0.0666 *  (85 pieces)  29 s, about 40 s left
+epoch  43/100  train 0.0531  val 0.0656 *  (84 pieces)  30 s, about 40 s left
+epoch  44/100  train 0.0521  val 0.0669    (87 pieces)  31 s, about 39 s left
+epoch  45/100  train 0.0506  val 0.0668    (86 pieces)  31 s, about 38 s left
+epoch  46/100  train 0.0490  val 0.0691    (85 pieces)  32 s, about 37 s left
+epoch  47/100  train 0.0493  val 0.0667    (87 pieces)  32 s, about 37 s left
+epoch  48/100  train 0.0477  val 0.0684    (85 pieces)  33 s, about 36 s left
+epoch  49/100  train 0.0465  val 0.0697    (84 pieces)  34 s, about 35 s left
+epoch  50/100  train 0.0466  val 0.0699    (87 pieces)  34 s, about 34 s left
+epoch  51/100  train 0.0458  val 0.0661    (85 pieces)  35 s, about 34 s left
+epoch  52/100  train 0.0443  val 0.0664    (83 pieces)  36 s, about 33 s left
+epoch  53/100  train 0.0430  val 0.0668    (87 pieces)  36 s, about 32 s left
+epoch  54/100  train 0.0423  val 0.0709    (86 pieces)  37 s, about 32 s left
+epoch  55/100  train 0.0422  val 0.0666    (86 pieces)  38 s, about 31 s left
+epoch  56/100  train 0.0405  val 0.0701    (83 pieces)  38 s, about 30 s left
+epoch  57/100  train 0.0403  val 0.0716    (83 pieces)  40 s, about 30 s left
+epoch  58/100  train 0.0404  val 0.0692    (89 pieces)  41 s, about 30 s left
+epoch  59/100  train 0.0381  val 0.0707    (87 pieces)  42 s, about 29 s left
+epoch  60/100  train 0.0374  val 0.0683    (89 pieces)  42 s, about 28 s left
+epoch  61/100  train 0.0371  val 0.0694    (86 pieces)  43 s, about 28 s left
+epoch  62/100  train 0.0369  val 0.0710    (86 pieces)  44 s, about 27 s left
+epoch  63/100  train 0.0359  val 0.0712    (84 pieces)  44 s, about 26 s left
+epoch  64/100  train 0.0349  val 0.0697    (88 pieces)  45 s, about 25 s left
+epoch  65/100  train 0.0343  val 0.0729    (87 pieces)  46 s, about 25 s left
+epoch  66/100  train 0.0336  val 0.0719    (84 pieces)  46 s, about 24 s left
+epoch  67/100  train 0.0333  val 0.0732    (84 pieces)  47 s, about 23 s left
+epoch  68/100  train 0.0331  val 0.0719    (87 pieces)  48 s, about 22 s left
+epoch  69/100  train 0.0323  val 0.0727    (86 pieces)  48 s, about 22 s left
+epoch  70/100  train 0.0316  val 0.0749    (85 pieces)  49 s, about 21 s left
+epoch  71/100  train 0.0295  val 0.0756    (86 pieces)  49 s, about 20 s left
+epoch  72/100  train 0.0304  val 0.0773    (89 pieces)  50 s, about 19 s left
+epoch  73/100  train 0.0303  val 0.0772    (84 pieces)  51 s, about 19 s left
+epoch  74/100  train 0.0299  val 0.0762    (81 pieces)  51 s, about 18 s left
+epoch  75/100  train 0.0284  val 0.0768    (84 pieces)  52 s, about 17 s left
+epoch  76/100  train 0.0292  val 0.0780    (83 pieces)  53 s, about 17 s left
+epoch  77/100  train 0.0284  val 0.0787    (85 pieces)  53 s, about 16 s left
+epoch  78/100  train 0.0284  val 0.0793    (86 pieces)  54 s, about 15 s left
+epoch  79/100  train 0.0279  val 0.0791    (87 pieces)  55 s, about 15 s left
+epoch  80/100  train 0.0273  val 0.0802    (88 pieces)  55 s, about 14 s left
+epoch  81/100  train 0.0270  val 0.0815    (86 pieces)  56 s, about 13 s left
+epoch  82/100  train 0.0268  val 0.0822    (84 pieces)  56 s, about 12 s left
+epoch  83/100  train 0.0264  val 0.0833    (85 pieces)  57 s, about 12 s left
+epoch  84/100  train 0.0263  val 0.0826    (89 pieces)  58 s, about 11 s left
+epoch  85/100  train 0.0260  val 0.0828    (83 pieces)  58 s, about 10 s left
+epoch  86/100  train 0.0259  val 0.0828    (85 pieces)  59 s, about 10 s left
+epoch  87/100  train 0.0256  val 0.0846    (86 pieces)  60 s, about 9 s left
+epoch  88/100  train 0.0255  val 0.0846    (83 pieces)  60 s, about 8 s left
+epoch  89/100  train 0.0246  val 0.0849    (85 pieces)  61 s, about 8 s left
+epoch  90/100  train 0.0251  val 0.0858    (82 pieces)  62 s, about 7 s left
+epoch  91/100  train 0.0251  val 0.0857    (87 pieces)  62 s, about 6 s left
+epoch  92/100  train 0.0249  val 0.0860    (88 pieces)  63 s, about 5 s left
+epoch  93/100  train 0.0248  val 0.0854    (88 pieces)  64 s, about 5 s left
+epoch  94/100  train 0.0247  val 0.0862    (88 pieces)  64 s, about 4 s left
+epoch  95/100  train 0.0246  val 0.0865    (89 pieces)  65 s, about 3 s left
+epoch  96/100  train 0.0246  val 0.0864    (86 pieces)  65 s, about 3 s left
+epoch  97/100  train 0.0246  val 0.0865    (84 pieces)  66 s, about 2 s left
+epoch  98/100  train 0.0245  val 0.0865    (84 pieces)  67 s, about 1 s left
+epoch  99/100  train 0.0246  val 0.0865    (86 pieces)  67 s, about 1 s left
+epoch 100/100  train 0.0245  val 0.0865    (85 pieces)  68 s, about 0 s left
+trained 100 epochs in 68 s on cuda; best val epoch 43
+validation RMS of the best epoch on the CPU ...
+val RMS [px] at random h in [0.02, 0.15] s from frame 60: hold 33.02, CA 62.10, learned 10.57
+wrote models/pred_rs_h1024.npz
+numpy float32 check over 3000 frames ...
+numpy float32 vs torch max diff 2.09e-07 ball diameters over 3000 frames of a val segment (limit 0.001)
+result: OK
