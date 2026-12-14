@@ -3,8 +3,10 @@
 --mover-delay seconds mover/target_mover.py <pattern> --direction-checked, both as child processes.
 
     .venv/bin/python tools/track_with_mover.py --pattern wide_x2 -- --run-id <id> --mode kf_lag --beam on ...
+    .venv/bin/python tools/track_with_mover.py --pattern rand_sweep --seed 201 -- --run-id <id> ...
 
-Everything after `--` goes to track_run.py unchanged. The mover stays a separate process (AGENTS.md
+Everything after `--` goes to track_run.py unchanged. --seed goes to the mover (a random pattern needs
+one, the others refuse it, as target_mover.py does; checked here before anything starts). The mover stays a separate process (AGENTS.md
 section 0 / 8): this tool only starts and stops the two, it reads neither log.
 
 Stop: Ctrl-C in this terminal reaches all three processes (one process group): track_run switches the
@@ -23,6 +25,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from mover.target_mover import RAND_SWEEPS          # noqa: E402
+
 TRACK = ROOT / "tools" / "track_run.py"
 MOVER = ROOT / "mover" / "target_mover.py"
 WAIT_AFTER_STOP_S = 60.0      # the mover's slow way back after Ctrl-C fits in this
@@ -45,6 +51,11 @@ def _wait(procs: dict, timeout_s: float) -> None:
             p.wait()
 
 
+def mover_args(pattern: str, seed, dry_run: bool) -> list:
+    return ([pattern, "--direction-checked"] + (["--seed", str(seed)] if seed is not None else [])
+            + (["--dry-run"] if dry_run else []))
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     track_args = argv[argv.index("--") + 1:] if "--" in argv else []
@@ -53,10 +64,15 @@ def main(argv=None) -> int:
     ap.add_argument("--pattern", required=True, help="target_mover.py pattern, e.g. wide_x2")
     ap.add_argument("--mover-delay", type=float, default=6.0,
                     help="seconds between starting track_run and the mover (camera start + slew to the ball)")
+    ap.add_argument("--seed", type=int, default=None, help="mover seed (random patterns, e.g. rand_sweep)")
     ap.add_argument("--mover-dry-run", action="store_true", help="mover with fake registers (tests)")
     a = ap.parse_args(own)
     if not track_args:
         ap.error("give the track_run.py arguments after --")
+    if a.pattern in RAND_SWEEPS and a.seed is None:
+        ap.error(f"{a.pattern} is a random pattern: give --seed")
+    if a.pattern not in RAND_SWEEPS and a.seed is not None:
+        ap.error(f"--seed is for random patterns ({', '.join(RAND_SWEEPS)}), not {a.pattern}")
     py = sys.executable
     procs = {}
     print(f"[track_with_mover] track_run {' '.join(track_args)}", flush=True)
@@ -69,9 +85,9 @@ def main(argv=None) -> int:
             rc = procs["track_run"].returncode
             print(f"[track_with_mover] track_run ended (exit {rc}) before the mover started: mover not started", flush=True)
             return rc or 1
-        mover_args = [a.pattern, "--direction-checked"] + (["--dry-run"] if a.mover_dry_run else [])
-        print(f"[track_with_mover] mover {' '.join(mover_args)} ({a.mover_delay:g} s after track_run)", flush=True)
-        procs["mover"] = subprocess.Popen([py, str(MOVER), *mover_args], cwd=ROOT)
+        margs = mover_args(a.pattern, a.seed, a.mover_dry_run)
+        print(f"[track_with_mover] mover {' '.join(margs)} ({a.mover_delay:g} s after track_run)", flush=True)
+        procs["mover"] = subprocess.Popen([py, str(MOVER), *margs], cwd=ROOT)
         while all(p.poll() is None for p in procs.values()):
             time.sleep(0.05)
         for name, p in procs.items():                  # one ended with an error: stop the other
