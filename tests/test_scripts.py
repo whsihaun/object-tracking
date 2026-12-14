@@ -33,7 +33,9 @@ def _track_args(line):
 def test_demo_prints_the_rs2_loop_and_every_command_parses():
     r = _sh("demo.sh")
     lines = [l for l in r.stdout.splitlines() if "track_with_mover.py" in l]
-    assert r.returncode == 0 and len(lines) == 5 and r.stdout.strip().endswith("result: OK (5 run(s))"), r.stdout
+    assert r.returncode == 0 and len(lines) == 5 and r.stdout.strip().endswith("result: OK (5 run(s), dry)"), r.stdout
+    rep = [l for l in r.stdout.splitlines() if "tools/run_report.py" in l]           # the report of the same runs
+    assert len(rep) == 1 and shlex.split(rep[0])[2:] == [shlex.split(l)[shlex.split(l).index("--run-id") + 1] for l in lines], rep
     for c, line in zip(("p", "kf_lag", "old", "new60", "new77"), lines):
         w = shlex.split(line)
         assert w[w.index("--seed") + 1] == "201" and w[w.index("--mover-delay") + 1] == "10", line
@@ -56,12 +58,14 @@ def test_free_modes_parse_and_mark_the_run_free():
     for mode, (m, beam, fb) in expect.items():
         r = _sh("free.sh", mode)
         assert r.returncode == 0, r.stdout + r.stderr
-        a = track_run.parse_args(_track_args(r.stdout.strip()))
+        cmd, rep = r.stdout.strip().splitlines()
+        a = track_run.parse_args(_track_args(cmd))
+        assert shlex.split(rep)[1:] == ["tools/run_report.py", a.run_id], rep
         assert a.free and a.mode == m and a.beam == beam and a.feedback == fb and a.seconds == 300, (mode, r.stdout)
-    a = track_run.parse_args(_track_args(_sh("free.sh").stdout.strip()))   # the default is new77
+    a = track_run.parse_args(_track_args(_sh("free.sh").stdout.splitlines()[0]))   # the default is new77
     assert a.model == "models/pred_rs_h512.npz" and a.gru_backend == "trt" and a.latency_ms == 77.0
     r = _sh("free.sh", "new77", "--preview", "8080", DUR="120")
-    a = track_run.parse_args(_track_args(r.stdout.strip()))
+    a = track_run.parse_args(_track_args(r.stdout.splitlines()[0]))
     assert a.preview == 8080 and a.seconds == 120, r.stdout
 
 

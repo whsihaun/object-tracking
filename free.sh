@@ -15,6 +15,7 @@
 # The safety gate is the same as in every run (src/safety.py, cannot be switched off): the laser is ON only
 # with the arm switch ON, angles inside hw/limits.py, the aim inside the work area, the ball detected and the
 # tracking stable, and the watchdog fine. End: Ctrl-C (laser OFF, servos OFF), then arm OFF.
+# At the end: tools/run_report.py on the run (whole run as the window: there is no mover).
 set -u
 cd "$(dirname "$0")" || exit 1
 MODE=${1:-new77}
@@ -38,7 +39,8 @@ if [ "$DUR" -lt 1 ] || [ "$DUR" -gt 600 ]; then echo "DUR must be 1-600 s, got $
 
 rid="$(date +%Y-%m-%d-%H%M)-free-$MODE"
 cmd=("$PY" tools/track_run.py --run-id "$rid" --free "${o[@]}" --seconds "$DUR" "${CAM[@]}" "$@")
-if [ -n "$DRY" ]; then echo "${cmd[*]}"; exit 0; fi
+rep=("$PY" tools/run_report.py "$rid")
+if [ -n "$DRY" ]; then echo "${cmd[*]}"; echo "${rep[*]}"; exit 0; fi
 
 cat <<EOF
 Free mode '$MODE' for up to $DUR s (Ctrl-C ends it earlier). Before Enter:
@@ -53,4 +55,8 @@ EOF
 read -r -p "Enter = start, q = quit: " k
 [ "$k" = q ] && exit 0
 echo "== $rid"
-if "${cmd[@]}"; then echo "result: OK ($rid)"; else echo "result: FAILED ($rid)"; exit 1; fi
+"${cmd[@]}"; rc=$?
+echo; echo "== report"
+"${rep[@]}"; rrc=$?
+if [ "$rc" -eq 0 ] && [ "$rrc" -eq 0 ]; then echo "result: OK ($rid)"
+else echo "result: FAILED ($rid: track_run exit $rc, report exit $rrc)"; exit 1; fi

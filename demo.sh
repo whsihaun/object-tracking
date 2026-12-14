@@ -13,6 +13,8 @@
 # the GPU) + feedback, latency 60 / 77 ms. Logs: logs/runs/<time>-<TAG>-<condition>-s<SEED>-{cam,ctrl}-orin.
 # Before every run: laser arm OFF -> horn and rod check -> hands out of the work area -> arm ON -> Enter.
 # Stop: Ctrl-C (laser OFF, the mover goes back to its start pose), then arm OFF; servo trouble: power OFF.
+# At the end: tools/run_report.py on the runs (integrity, accuracy over the mover's play phase, vision,
+# control, latency), then result: OK / FAILED.
 set -u
 cd "$(dirname "$0")" || exit 1
 SEED=${SEED:-201}
@@ -39,7 +41,7 @@ for c in "${CONDS[@]}"; do         # check every name before anything starts
   opts "$c" >/dev/null || { echo "unknown condition: $c (p kf_lag old new60 new77)"; exit 2; }
 done
 
-ok=0; failed=0
+ok=0; failed=0; rids=()
 for c in "${CONDS[@]}"; do
   if [ -z "$DRY" ]; then
     read -r -p "next: $c (seed $SEED). arm OFF -> horn/rod check -> hands out -> arm ON -> Enter = start, q = quit: " k
@@ -49,8 +51,15 @@ for c in "${CONDS[@]}"; do
   # shellcheck disable=SC2046  # opts is a word list on purpose
   cmd=("$PY" tools/track_with_mover.py --pattern rand_sweep --seed "$SEED" --mover-delay 10 --
        --run-id "$rid" $(opts "$c") "${CAM[@]}")
+  rids+=("$rid")
   if [ -n "$DRY" ]; then echo "${cmd[*]}"; ok=$((ok + 1)); continue; fi
   echo "== $rid"
   if "${cmd[@]}"; then ok=$((ok + 1)); else failed=$((failed + 1)); echo "== $rid ended with an error"; fi
 done
-if [ "$failed" -eq 0 ]; then echo "result: OK ($ok run(s))"; else echo "result: FAILED ($failed of $((ok + failed)) run(s) ended with an error)"; exit 1; fi
+[ ${#rids[@]} -eq 0 ] && { echo "result: OK (no run started)"; exit 0; }
+rep=("$PY" tools/run_report.py "${rids[@]}")
+if [ -n "$DRY" ]; then echo "${rep[*]}"; echo "result: OK ($ok run(s), dry)"; exit 0; fi
+echo; echo "== report"
+"${rep[@]}"; rrc=$?
+if [ "$failed" -eq 0 ] && [ "$rrc" -eq 0 ]; then echo "result: OK ($ok run(s))"
+else echo "result: FAILED ($failed of $((ok + failed)) run(s) ended with an error; report exit $rrc)"; exit 1; fi

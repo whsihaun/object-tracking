@@ -57,6 +57,11 @@ def play_window(mover_csv: Path) -> tuple:
 
 def evaluate(cam_csv: Path, mover_csv: Path) -> dict:
     a, b = play_window(mover_csv)
+    return evaluate_window(cam_csv, a, b)
+
+
+def evaluate_window(cam_csv: Path, a: float, b: float) -> dict:
+    """The metrics of evaluate() over frames with a <= t0_monotonic_s + frame_ts <= b (the Jetson's monotonic clock)."""
     t0 = summary(cam_csv)["t0_monotonic_s"]
     n = ball = on = missed = 0
     err = []
