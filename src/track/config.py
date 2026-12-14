@@ -27,9 +27,11 @@ def check_ramp_limits(speed_deg_s: float, acc_deg_s2: float) -> None:
 class TrackConfig:
     mode: str = "kf_lag"
     feedback: bool = False               # laser spot PI on top of the feedforward (modes ff..learned)
-    latency_ms: float = 77.0             # MEASURED command -> laser spot L50 (servo response + camera capture-to-read),
-                                         # tools/latency_run.py 2026-12-14 14:33-14:35: 77.1 +- 0.4 ms (n = 3 runs x 40
-                                         # steps, logs/experiments/2026-12-14-latency.md); 60 (assumed) until then
+    latency_ms: float = 60.0             # the value abl6 / hs1 ran with. The measured command -> laser spot L50 is
+                                         # 77.1 +- 0.4 ms (tools/latency_run.py 2026-12-14 14:33-14:35, n = 3 runs x 40
+                                         # steps, logs/experiments/2026-12-14-latency.md), but kf_lag on hold_sweep with
+                                         # 77 was worse (err RMS 8.36 vs 7.26 mm, n = 1) and cut the fast lag by only
+                                         # 1.9 mm (< the preregistered 2 mm), so 60 stays the common condition
     control_hz: float = 100.0
     servo_write_hz: float = 50.0         # the PCA9685 runs at 50 Hz: a faster write changes nothing
     # servo ramp (07 section 6, Ruckig substitute): at most hw/limits.py LASER_TRACK_MAX_* (a limit, not tuning)
