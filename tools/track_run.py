@@ -18,11 +18,18 @@ full OFF (read back) unless --hold. Logs: <run-id>-cam (per frame) and <run-id>-
 
 from __future__ import annotations
 
-import argparse
-import sys
-from pathlib import Path
+import os
 
-import numpy as np
+# before numpy loads: one OpenBLAS thread. With the default pool (a thread a core) the stream model's
+# matrix-vector products kept ~5 of the 6 cores busy and starved the camera and control threads (three
+# watchdog trips, 2026-12-14 rand_sweep exploration). The run header logs the actual count (blas_info).
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
+import argparse                                     # noqa: E402
+import sys                                          # noqa: E402
+from pathlib import Path                            # noqa: E402
+
+import numpy as np                                  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -37,7 +44,7 @@ from src.track import runner as RU                # noqa: E402
 from src.sensing.calib import AIM_MAP_PATH, AimMap  # noqa: E402
 from src.track.config import MODES, TrackConfig, check_ramp_limits  # noqa: E402
 from src.track.controller import Controller       # noqa: E402
-from src.track.predictor import Predictor, load_model  # noqa: E402
+from src.track.predictor import BACKENDS, SYNCS, Predictor, blas_info, load_model  # noqa: E402
 from src.track.servo_cmd import ServoCommander, angle_limits  # noqa: E402
 
 
@@ -74,6 +81,11 @@ def parse_args(argv=None):
     p.add_argument("--feedback", action="store_true")
     p.add_argument("--latency-ms", type=float, default=TrackConfig.latency_ms)
     p.add_argument("--model", default=None, help="learned predictor .npz (train/train.py)")
+    p.add_argument("--gru-backend", choices=BACKENDS, default="auto",
+                   help="stream model's GRU step: trt = Orin GPU (TensorRT), numpy = CPU, auto = trt if it builds "
+                        "(the one used goes into the run header)")
+    p.add_argument("--gru-sync", choices=SYNCS, default="spin",
+                   help="how the CPU waits for the GPU step (trt only; the mode in force goes into the run header)")
     p.add_argument("--aim-map", default=None,
                    help=f"default {AIM_MAP_PATH.relative_to(ROOT)} on the rig; with --fake the simulated rig's own map")
     p.add_argument("--kp", type=float, default=TrackConfig.kp)
@@ -142,7 +154,12 @@ def main(argv=None) -> int:
     aim = load_aim_map(a, calib)
     if aim is None:
         return 1
-    model = load_model(a.model) if a.model else None
+    model = load_model(a.model, a.gru_backend, a.gru_sync) if a.model else None
+    if model is not None:
+        bi = model.backend_info
+        print(f"model {a.model}: {model.kind}, GRU step on {bi['backend']}"
+              + (f" (sync {bi['sync_in_force']}, engine built in {bi['build_s']} s)" if bi["backend"] == "trt" else "")
+              + (f" ({model.backend_info['trt_unavailable']})" if "trt_unavailable" in model.backend_info else ""))
     rig = preview = None
     cam_log = ctrl_log = None
     summary = {"exit": "error"}
@@ -159,6 +176,7 @@ def main(argv=None) -> int:
                     "seconds": a.seconds, "camera": rig.cam.settings, "detector": B.det_config(a).as_dict(),
                     "kalman": RU.KALMAN.__dict__, "safety": rig.safety_cfg.__dict__, "calib": calib,
                     "aim_map_meta": aim.meta, "model_meta": model.meta if model else None,
+                    "model_backend": model.backend_info if model else None, "blas": blas_info(),
                     "preview": None if preview is None else preview.settings(),
                     "servo_start": {k: v for k, v in rig.start_info.items() if k != "before"},
                     "limits": {"pan": cmdr.limits[0], "tilt": cmdr.limits[1],

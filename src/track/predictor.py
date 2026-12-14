@@ -98,6 +98,7 @@ class GRUModel:
     """numpy inference of train/train.py's ResidualGRU (PyTorch gate order r, z, n), window kind."""
 
     kind = "window"
+    backend_info = {"backend": "numpy"}
 
     KEYS = ("w_ih", "w_hh", "b_ih", "b_hh", "h1_w", "h1_b", "h2_w", "h2_b", "x_mean", "x_std", "h_mean",
             "h_std", "y_std")
@@ -150,6 +151,7 @@ class StreamGRUModel:
 
     kind = "stream"
     KEYS = GRUModel.KEYS
+    backend_info = {"backend": "numpy"}
 
     def __init__(self, arrays: dict, meta: dict) -> None:
         missing = [k for k in self.KEYS if k not in arrays]
@@ -192,17 +194,71 @@ class StreamGRUModel:
         return ((a["h2_w"] @ y + a["h2_b"]) * a["y_std"]).astype(np.float64)
 
 
-def load_model(path):
-    """GRUModel or StreamGRUModel by the file's meta "kind" (files without one are window models)."""
+BACKENDS = ("numpy", "trt", "auto")
+# How the CPU waits for the GPU step (cudaSetDeviceFlags). spin: chosen by the backend bench 2026-12-14
+# (tools/gru_backend_bench.py: step p99 0.544 ms vs numpy 0.562, CPU 63.3 vs 63.1 %; blocking 0.583 ms).
+SYNCS = ("spin", "blocking", "yield")
+
+
+def load_model(path, backend: str = "numpy", sync: str = "spin"):
+    """GRUModel or StreamGRUModel by the file's meta "kind" (files without one are window models).
+
+    backend (stream models): numpy = StreamGRUModel.step on the CPU; trt = the GRU step on the Orin GPU
+    (src/track/gru_trt.TrtStreamGRUModel, same head / normalise on the CPU), an error if TensorRT or CUDA
+    is missing; auto = trt when it can be built, else numpy (the reason in backend_info). Window models are
+    numpy only (trt refuses them, auto keeps numpy). sync: how the CPU waits for the GPU (SYNCS; the mode in
+    force is backend_info["sync_in_force"]). model.backend_info says what was used."""
+    if backend not in BACKENDS:
+        raise ValueError(f"backend {backend!r} not in {BACKENDS}")
+    if sync not in SYNCS:
+        raise ValueError(f"sync {sync!r} not in {SYNCS}")
     with np.load(path, allow_pickle=False) as z:
         arrays = {k: z[k] for k in z.files if k != "meta"}
         meta = json.loads(str(z["meta"]))
     kind = meta.get("kind", "window")
-    if kind == "stream":
-        return StreamGRUModel(arrays, meta)
     if kind == "window":
-        return GRUModel(arrays, meta)
-    raise ValueError(f"unknown model kind {kind!r} in {path}")
+        if backend == "trt":
+            raise ValueError(f"{path}: a window model runs on numpy only (--gru-backend trt is for stream models)")
+        m = GRUModel(arrays, meta)
+        m.backend_info = {"backend": "numpy", "asked": backend}
+        return m
+    if kind != "stream":
+        raise ValueError(f"unknown model kind {kind!r} in {path}")
+    if backend in ("trt", "auto"):
+        try:
+            from src.track.gru_trt import TrtStreamGRUModel
+            m = TrtStreamGRUModel(arrays, meta, sync=sync)
+            m.backend_info["asked"] = backend
+            return m
+        except Exception as e:                       # noqa: BLE001  (no tensorrt, no GPU, a build error)
+            if backend == "trt":
+                raise
+            why = f"{type(e).__name__}: {e}"
+    m = StreamGRUModel(arrays, meta)
+    m.backend_info = {"backend": "numpy", "asked": backend, **({"trt_unavailable": why} if backend == "auto" else {})}
+    return m
+
+
+def blas_info() -> dict:
+    """The OpenBLAS this process loaded and its thread count (run logs: the actual value, not the setting).
+    track_run.py sets OPENBLAS_NUM_THREADS=1 before numpy loads: with the default pool (one thread a core)
+    the stream model's matrix-vector products kept ~5 of the 6 cores busy and starved the camera and
+    control threads (rand_sweep exploration 2026-12-14, watchdog trips)."""
+    import ctypes
+    import os
+    out = {"env_OPENBLAS_NUM_THREADS": os.environ.get("OPENBLAS_NUM_THREADS"), "lib": None, "threads": None}
+    try:
+        libs = sorted({ln.split()[-1] for ln in open("/proc/self/maps") if "openblas" in ln.split()[-1]})
+    except OSError:
+        libs = []
+    for lib in libs:
+        try:
+            f = ctypes.CDLL(lib).openblas_get_num_threads
+            out.update(lib=lib, threads=int(f()))
+            break
+        except (OSError, AttributeError):
+            continue
+    return out
 
 
 @dataclass(frozen=True)

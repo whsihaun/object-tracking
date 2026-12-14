@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Same-recording comparison of the predictors (docs/design/17 section 6, 07 section 5). numpy only.
+"""Same-recording comparison of the predictors (docs/design/17 section 6, 07 section 5). numpy, no torch;
+stream models can run their GRU step on the Orin GPU (--gru-backend trt, TensorRT).
 
     python -m train.evaluate --logs 'logs/runs/2026-12-14-*-rec-rs-s10[123]-orin.csv' \\
         --model old=models/pred.npz new=models/pred_rs_h1024.npz --h-ms 60 77 100 [--json out.json]
@@ -26,6 +27,10 @@ this is the model's share of the frame and of the control tick).
 
 from __future__ import annotations
 
+import os
+
+os.environ["OPENBLAS_NUM_THREADS"] = "1"          # as tools/track_run.py (before numpy loads): the same timing
+
 import argparse
 import json
 import sys
@@ -40,7 +45,7 @@ sys.path.insert(0, str(ROOT))
 from src import kalman as K                       # noqa: E402
 from src.sensing import calib as CAL              # noqa: E402
 from src.track.config import KALMAN_PX, TrackConfig  # noqa: E402
-from src.track.predictor import Predictor, load_model  # noqa: E402
+from src.track.predictor import BACKENDS, SYNCS, Predictor, blas_info, load_model  # noqa: E402
 from train import dataset as DS                    # noqa: E402
 
 
@@ -127,6 +132,8 @@ def main(argv=None) -> int:
     ap.add_argument("--fast-mm-s", type=float, default=100.0)
     ap.add_argument("--max-z", type=float, default=TrackConfig.learned_max_z)
     ap.add_argument("--max-residual-ball", type=float, default=TrackConfig.learned_max_residual_ball)
+    ap.add_argument("--gru-backend", choices=BACKENDS, default="numpy", help="stream models' GRU step (as track_run)")
+    ap.add_argument("--gru-sync", choices=SYNCS, default="spin", help="GPU sync mode (as track_run)")
     ap.add_argument("--json", default=None)
     a = ap.parse_args(argv)
     paths = DS.find_logs(a.logs)
@@ -136,7 +143,10 @@ def main(argv=None) -> int:
     models = {}
     for spec in a.model:
         name, _, p = spec.rpartition("=")
-        models[name or Path(p).stem] = load_model(p)
+        m = load_model(p)
+        if m.kind == "stream" and a.gru_backend != "numpy":    # window models run on numpy only
+            m = load_model(p, a.gru_backend, a.gru_sync)
+        models[name or Path(p).stem] = m
     hs = [h / 1e3 for h in a.h_ms]
     names = ["hold", "ca"] + list(models)
     err = {n: [] for n in names}
@@ -180,14 +190,15 @@ def main(argv=None) -> int:
     for n in models:
         q = lambda x: [round(float(np.percentile(np.array(x) * 1e3, p)), 3) for p in (50, 99)] if x else None
         timing[n] = {"observe_ms_p50_p99": q(t_obs[n]), "target_ms_p50_p99": q(t_tgt[n]),
-                     "fallbacks": fb[n][0], "targets": fb[n][1], "kind": models[n].kind}
+                     "fallbacks": fb[n][0], "targets": fb[n][1], "kind": models[n].kind,
+                     "backend": models[n].backend_info.get("backend")}
         print(f"{n} ({models[n].kind}): observe p50 / p99 {timing[n]['observe_ms_p50_p99']} ms, target "
               f"{timing[n]['target_ms_p50_p99']} ms, fallback {fb[n][0]} of {fb[n][1]} targets")
     if not any_play:
         print("no mover log found next to the camera logs: no play subset")
     if a.json:
         Path(a.json).write_text(json.dumps({"logs": [str(p) for p in paths], "models": a.model, "rows": rows,
-                                            "timing": timing, "latency_ms": a.latency_ms}, indent=1))
+                                            "timing": timing, "latency_ms": a.latency_ms, "blas": blas_info()}, indent=1))
     return 0
 
 
