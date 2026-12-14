@@ -30,8 +30,17 @@ def _track_args(line):
     return w[w.index("--") + 1:] if "--" in w else w[w.index("tools/track_run.py") + 1:]
 
 
-def test_demo_prints_the_rs2_loop_and_every_command_parses():
+def test_demo_runs_new77_once_by_default():
     r = _sh("demo.sh")
+    lines = [l for l in r.stdout.splitlines() if "track_with_mover.py" in l]
+    assert r.returncode == 0 and len(lines) == 1 and r.stdout.strip().endswith("result: OK (1 run(s), dry)"), r.stdout
+    a = track_run.parse_args(_track_args(lines[0]))
+    assert a.run_id.endswith("-demo-new77-s201") and (a.mode, a.model, a.gru_backend, a.latency_ms, a.feedback, a.beam) == \
+        ("learned", "models/pred_rs_h512.npz", "trt", 77.0, True, "on")
+
+
+def test_demo_prints_the_rs2_loop_and_every_command_parses():
+    r = _sh("demo.sh", "p", "kf_lag", "old", "new60", "new77")
     lines = [l for l in r.stdout.splitlines() if "track_with_mover.py" in l]
     assert r.returncode == 0 and len(lines) == 5 and r.stdout.strip().endswith("result: OK (5 run(s), dry)"), r.stdout
     rep = [l for l in r.stdout.splitlines() if "tools/run_report.py" in l]           # the report of the same runs

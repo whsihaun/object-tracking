@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Tracking demo with the target mover: the loop of the 2026-12-14 rs2 runs (19:21-19:36). One run per
-# condition: tools/track_with_mover.py starts tools/track_run.py and, 10 s later, the mover's rand_sweep.
+# Tracking demo with the target mover: one run of the chosen predictor (new77, student decision 2026-12-14
+# 19:41) as in the rs2 runs. tools/track_with_mover.py starts tools/track_run.py and, 10 s later, the
+# mover's rand_sweep.
 # The laser goes through the safety gate; the arm switch stays in the student's hand (AGENTS.md 3-1, 8).
 #
-#   ./demo.sh                       # p kf_lag old new60 new77 (the rs2 order), seed 201
-#   ./demo.sh new77                 # one condition (the chosen predictor)
-#   SEED=202 ./demo.sh new77 old    # another trajectory (rand_sweep seeds: train 1-16, val 101-103, test 201-203)
+#   ./demo.sh                       # one run: new77, seed 201
+#   ./demo.sh kf_lag                # another condition, one run
+#   ./demo.sh p kf_lag old new60 new77   # the whole rs2 loop, one run each
+#   SEED=202 ./demo.sh              # another trajectory (rand_sweep seeds: train 1-16, val 101-103, test 201-203)
 #   DRY=1 ./demo.sh                 # print the commands only, no prompt, nothing started
 #
 # Conditions: p = P centring (kp 12) | kf_lag = Kalman + latency 60 ms + spot feedback | old = learned
@@ -36,7 +38,7 @@ opts() {                       # condition -> track_run options; unknown: status
   esac
 }
 
-if [ $# -eq 0 ]; then CONDS=(p kf_lag old new60 new77); else CONDS=("$@"); fi
+if [ $# -eq 0 ]; then CONDS=(new77); else CONDS=("$@"); fi
 for c in "${CONDS[@]}"; do         # check every name before anything starts
   opts "$c" >/dev/null || { echo "unknown condition: $c (p kf_lag old new60 new77)"; exit 2; }
 done
