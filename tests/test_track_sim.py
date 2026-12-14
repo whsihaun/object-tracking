@@ -57,6 +57,18 @@ def _err_rms_after(run_id, t_from=SETTLE_S):
     return (math.sqrt(sum(x * x for x in e) / len(e)) if e else None), len(e)
 
 
+def test_free_marks_the_header_target_hand_and_keeps_the_gate():
+    rc, out = _run(track_run, ["--run-id", "free", "--fake", "--free", "--seconds", "3", "--out", str(TMP), "--beam", "on",
+                               "--mode", "kf_lag", "--feedback"])
+    assert rc == 0 and "FREE mode" in out, out
+    j = json.loads((TMP / "free-ctrl-orin.json").read_text())
+    assert j["settings"]["target"] == "hand" and j["settings"]["safety"] is not None, j["settings"].get("target")
+    assert j["summary"]["control_on_ticks"] > 0 and j["summary"]["ch15_at_exit"] == "OFF", j["summary"]
+    rc2, out2 = _run(track_run, ["--run-id", "notfree", "--fake", "--seconds", "1", "--out", str(TMP), "--mode", "kf_lag"])
+    assert rc2 == 0 and "FREE" not in out2, out2                       # positive control: the default is the mover
+    assert json.loads((TMP / "notfree-ctrl-orin.json").read_text())["settings"]["target"] == "mover"
+
+
 def test_beam_off_moves_servos_keeps_ch15_off():
     rc, out, s = _sim("off", "--mode", "kf_lag", "--beam", "off", seconds="3")
     assert rc == 0, out

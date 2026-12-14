@@ -7,6 +7,8 @@
     .venv/bin/python tools/track_run.py --run-id R --mode kf_lag --feedback --beam on --latency-ms 60 ...
     # learned predictor (train/train.py on the WSL machine writes the .npz)
     .venv/bin/python tools/track_run.py --run-id R --mode learned --model models/pred.npz --beam on ...
+    # free mode: rod + ball taken off the target mover and moved by hand, no mover (demo only; free.sh)
+    .venv/bin/python tools/track_run.py --run-id R --free --mode learned --feedback --model ... --beam on ...
     # closed-loop simulation, nothing on the rig
     .venv/bin/python tools/track_run.py --run-id sim-01 --fake --mode kf_lag --feedback --beam on --seconds 10
 
@@ -100,6 +102,10 @@ def parse_args(argv=None):
     p.add_argument("--tilt", type=float, nargs=2, default=None, metavar=("LO", "HI"),
                    help="narrower tilt range [deg] inside LASER_TILT_DEG")
     p.add_argument("--no-mask-spot", action="store_true")
+    p.add_argument("--free", action="store_true",
+                   help="the ball is moved by hand (rod + ball off the target mover, no mover): only marks the run "
+                        "header target = hand, so the logs stay out of tracking comparisons (AGENTS.md section 8: "
+                        "hand-moved targets are for demos, training data and replay comparisons). Safety gate unchanged")
     B.add_camera_args(p)
     a = p.parse_args(argv)
     B.check_camera_args(p, a)
@@ -167,13 +173,14 @@ def main(argv=None) -> int:
         preview = B.make_preview(a)
         rig = B.Rig(a, calib)
         print(f"servos {rig.start_info['mode']}, start angles pan {rig.start_deg[0]:.2f} tilt {rig.start_deg[1]:.2f} deg; "
-              f"ch15 OFF; beam {a.beam}; mode {cfg.mode}{' + feedback' if cfg.feedback else ''}; limit {a.seconds:g} s")
+              f"ch15 OFF; beam {a.beam}; mode {cfg.mode}{' + feedback' if cfg.feedback else ''}; limit {a.seconds:g} s"
+              + ("; FREE mode (ball moved by hand, demo only)" if a.free else ""))
         pred = Predictor(cfg.mode, cfg.latency_ms / 1e3, model, cfg.learned_max_residual_ball, cfg.learned_max_z)
         ctrl = Controller(cfg, aim, rig.start_deg)
         cmdr = ServoCommander(rig.servos, calib, rig.start_deg, cfg.max_speed_deg_s, cfg.max_acc_deg_s2,
                               cfg.servo_write_hz, limits=(a.pan, a.tilt))
         settings = {"tool": "tools/track_run.py", "track": cfg.as_dict(), "beam": a.beam, "fake": a.fake,
-                    "seconds": a.seconds, "camera": rig.cam.settings, "detector": B.det_config(a).as_dict(),
+                    "seconds": a.seconds, "target": "hand" if a.free else "mover", "camera": rig.cam.settings, "detector": B.det_config(a).as_dict(),
                     "kalman": RU.KALMAN.__dict__, "safety": rig.safety_cfg.__dict__, "calib": calib,
                     "aim_map_meta": aim.meta, "model_meta": model.meta if model else None,
                     "model_backend": model.backend_info if model else None, "blas": blas_info(),
