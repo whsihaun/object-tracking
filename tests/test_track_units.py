@@ -631,5 +631,176 @@ def test_ball_plane_aim_jacobian_matches_finite_differences():
     assert np.allclose(zero.jacobian(300.0, 200.0), rig.jacobian(300.0, 200.0))
 
 
+# ---- streaming predictor (stream kind: one GRU step a frame, hidden state carried)
+def _tiny_stream(hidden=3, bias=(0.1, -0.05), warmup=5, x_mean=None, x_std=None, seed=0):
+    rng = np.random.default_rng(seed)
+    H, F = hidden, len(PR.STREAM_FEATURES)
+    xm = np.array([0, 0, 0, 0, 0, 0, 1 / 60, 1, 400, 300]) if x_mean is None else np.asarray(x_mean)
+    xs = np.array([1, 1, 10, 10, 100, 100, 0.004, 0.5, 1000, 1000]) if x_std is None else np.asarray(x_std)
+    a = {"w_ih": rng.normal(0, .3, (3 * H, F)), "w_hh": rng.normal(0, .3, (3 * H, H)), "b_ih": rng.normal(0, .1, 3 * H),
+         "b_hh": rng.normal(0, .1, 3 * H), "h1_w": np.zeros((5, H + 1)), "h1_b": np.zeros(5), "h2_w": np.zeros((2, 5)),
+         "h2_b": np.array(bias), "x_mean": xm, "x_std": xs, "h_mean": np.array(0.0),
+         "h_std": np.array(1.0), "y_std": np.array([1.0, 1.0])}
+    return PR.StreamGRUModel(a, {"kind": "stream", "warmup": warmup, "clip_z": 6.0, "h_min_s": 0.0, "h_max_s": 0.5})
+
+
+def test_stream_step_matches_gate_equations_and_clips():
+    m = _tiny_stream(hidden=4)
+    rng = np.random.default_rng(3)
+    a, H = {k: v.astype(np.float64) for k, v in m.a.items()}, m.hidden
+    h = np.zeros(H)
+    hm = m.zero()
+    for _ in range(20):
+        x = rng.normal(0, 2, len(PR.STREAM_FEATURES))
+        x[0] = 9.0                                        # beyond clip_z: the step sees 6
+        xc = np.clip(x, -6, 6)
+        r = 1 / (1 + np.exp(-(a["w_ih"][:H] @ xc + a["b_ih"][:H] + a["w_hh"][:H] @ h + a["b_hh"][:H])))
+        z = 1 / (1 + np.exp(-(a["w_ih"][H:2*H] @ xc + a["b_ih"][H:2*H] + a["w_hh"][H:2*H] @ h + a["b_hh"][H:2*H])))
+        nn = np.tanh(a["w_ih"][2*H:] @ xc + a["b_ih"][2*H:] + r * (a["w_hh"][2*H:] @ h + a["b_hh"][2*H:]))
+        h = (1 - z) * nn + z * h
+        hm = m.step(x.astype(np.float32), hm)
+        assert hm.dtype == np.float32
+        assert np.allclose(hm, h, atol=1e-5), (hm, h)
+    x2 = x.copy(); x2[0] = 12.0                           # clipped: the same step
+    x3 = x.copy(); x3[1] += 1.0                           # positive control: an unclipped change moves it
+    assert np.allclose(m.step(x2.astype(np.float32), hm), m.step(x.astype(np.float32), hm))
+    assert not np.allclose(m.step(x3.astype(np.float32), hm), m.step(x.astype(np.float32), hm))
+    assert np.allclose(m.head(h.astype(np.float32), 0.05), (0.1, -0.05))   # zero head weights -> the bias
+
+
+def test_load_model_dispatches_on_kind():
+    ms, mw = _tiny_stream(), _tiny_model()
+    with tempfile.TemporaryDirectory() as d:
+        ps, pw, pbad = Path(d) / "s.npz", Path(d) / "w.npz", Path(d) / "bad.npz"
+        np.savez(ps, meta=np.array(json.dumps(ms.meta)), **ms.a)
+        np.savez(pw, meta=np.array(json.dumps(mw.meta)), **mw.a)         # no "kind": an old window file
+        np.savez(pbad, meta=np.array(json.dumps({**ms.meta, "kind": "lstm"})), **ms.a)
+        s2, w2 = PR.load_model(ps), PR.load_model(pw)
+        assert s2.kind == "stream" and w2.kind == "window"
+        x = np.ones(len(PR.STREAM_FEATURES), np.float32)
+        assert np.array_equal(s2.step(x, s2.zero()), ms.step(x, ms.zero()))
+        try:
+            PR.load_model(pbad)
+            raise AssertionError("an unknown kind loaded")
+        except ValueError:
+            pass
+    try:
+        PR.StreamGRUModel({**_tiny_model().a}, ms.meta)                  # 6 window features, not 10
+        raise AssertionError("a window-shaped model loaded as a stream model")
+    except ValueError:
+        pass
+
+
+def test_stream_predictor_warms_up_resets_and_falls_back():
+    m = _tiny_stream(bias=(0.1, 0.0), warmup=5)
+    tr = K.TargetTracker(KALMAN_PX)
+    p = PR.Predictor("learned", 0.05, m)
+    srcs = []
+    t = 1.0
+    for k in range(8):
+        t = 1 + k / 60
+        tr.step(t, (400.0, 300.0))
+        p.observe(t, (400.0, 300.0), 80.0, tr)
+        (u, _), info = p.target(t + 0.01)
+        srcs.append(info["src"])
+    assert srcs == ["ca"] * 4 + ["learned"] * 4, srcs                 # used from the 5th frame of the track
+    assert abs(u - (400 + 0.1 * 80)) < 0.5 and p.fallbacks == 4, (u, p.fallbacks)
+    for k in range(30):                                               # 0.5 s without the ball: track dropped
+        t += 1 / 60
+        tr.step(t, None)
+        p.observe(t, None, None, tr)
+    assert tr.stats["tracks_lost"] == 1 and p.snap.hidden is None and p._h is None
+    t += 1 / 60
+    tr.step(t, (500.0, 300.0))
+    p.observe(t, (500.0, 300.0), 80.0, tr)
+    assert tr.stats["tracks_started"] == 2 and p._sin.n == 1
+    first = PR.StreamInput()
+    first.reset(None)
+    row = first.row(t, tr.posterior()[0], True, 80.0)
+    assert np.allclose(p._h, m.step(m.normalise(row), m.zero()))     # restarted from a zero hidden state
+    assert p.target(t + 0.01)[1]["src"] == "ca"                       # warming up again
+    # every row out of range (u 400 px against mean 0, std 1): stepped with clipped input, never used
+    mz = _tiny_stream(x_mean=np.zeros(10), x_std=np.ones(10), warmup=1)
+    pz, trz = PR.Predictor("learned", 0.05, mz), K.TargetTracker(KALMAN_PX)
+    for k in range(10):
+        t = 1 + k / 60
+        trz.step(t, (400.0, 300.0))
+        pz.observe(t, (400.0, 300.0), 80.0, trz)
+        assert pz.target(t + 0.01)[1]["src"] == "ca"
+    assert pz.fallbacks == 10 and pz.learned_used == 0 and np.all(np.isfinite(pz._h))
+
+
+def _synthetic_log(path, n, fn, miss=lambda k: False, d=lambda k: 90.0):
+    rows = ["frame_ts,u_px,v_px,detected,diameter_px"]
+    for k in range(n):
+        t = k / 60.0
+        if miss(k):
+            rows.append(f"{t},,,0,")
+        else:
+            u, v = fn(t)
+            rows.append(f"{t},{u},{v},1,{d(k)}")
+    Path(path).write_text("\n".join(rows) + "\n")
+
+
+def test_dataset_stream_rows_equal_runtime_rows():
+    """train/dataset.py stream_replay builds the rows Predictor.observe steps on, resets included."""
+    from train import dataset as DS
+    n = 200
+    miss = lambda k: k % 17 == 5 or 80 <= k < 110                    # single misses and a 0.5 s loss
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "r-orin.csv"
+        _synthetic_log(path, n, lambda t: (400 + 100 * math.sin(t * 3), 300 + 50 * math.cos(t * 2)), miss,
+                       lambda k: 90 + 0.1 * k)
+        run = DS.load_run(path)
+        ds = [(k, row, nn) for k, _, row, _, _, nn in DS.stream_replay(run) if row is not None]
+        m = _tiny_stream()
+        seen = []
+        norm = m.normalise
+        m.normalise = lambda row: (seen.append(np.array(row)), norm(row))[1]
+        tr = K.TargetTracker(KALMAN_PX)
+        p = PR.Predictor("learned", 0.0, m)
+        for k in range(n):
+            z = None if np.isnan(run["u"][k]) else (run["u"][k], run["v"][k])
+            tr.step(run["t"][k], z)
+            p.observe(run["t"][k], z, None if np.isnan(run["d"][k]) else run["d"][k], tr)
+        assert tr.stats["tracks_started"] == 2, tr.stats                 # the test's premise: one loss
+        assert len(seen) == len(ds) and np.allclose(np.array(seen), np.array([r for _, r, _ in ds]))
+        hit = PR.STREAM_FEATURES.index("hit")
+        assert any(r[hit] == 0 for _, r, _ in ds)                        # premise: missed frames are in it
+        starts = [k for k, _, nn in ds if nn == 1]
+        assert len(starts) == 2 and starts[1] >= 110, starts
+        h = None                                                           # hidden from the dataset rows
+        for _, r, nn in ds:
+            h = m.step(norm(r), m.zero() if nn == 1 else h)
+        assert np.allclose(h, p._h)
+        runs = DS.build_streams([path], per_frame=3, seed=1)
+        r = runs[0]
+        assert r["rows"].shape == (len(ds), 10) and r["Y"].shape == (len(ds), 3, 2) and r["H"].shape == (len(ds), 3)
+        lab = ~np.isnan(r["Y"]).any(-1)
+        assert 0.5 < lab.mean() < 1.0, lab.mean()                        # labels dropped next to the misses only
+        assert np.all(np.isfinite(r["E_hold"][lab]))
+
+
+def test_evaluate_applies_the_model_positive_control():
+    """train/evaluate.py: a stream model with a constant residual b moves its error to |b| D, CA stays."""
+    from train import evaluate as EV
+    n, D, b = 300, 80.0, 0.25
+    m = _tiny_stream(bias=(b, 0.0), warmup=5)
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "c-orin.csv"
+        _synthetic_log(path, n, lambda t: (200 + 300 * t, 300.0), d=lambda k: D)   # 300 px/s = 150 mm/s
+        mp, js = Path(d) / "m.npz", Path(d) / "out.json"
+        np.savez(mp, meta=np.array(json.dumps(m.meta)), **m.a)
+        assert EV.main(["--logs", str(path), "--model", f"b={mp}", "--h-ms", "60", "--json", str(js)]) == 0
+        out = json.loads(js.read_text())
+    rows = {r["subset"]: r for r in out["rows"]}
+    a = rows["all"]
+    assert a["n"] > 280 and a["ca_px"] < 5.0, a
+    assert abs(a["b_px"] - b * D) < 2.0, a                            # 20 px: the model was applied
+    assert rows["fast"]["n"] > 250 and "play" not in rows, rows       # 150 mm/s counts as fast; no mover log
+    t = out["timing"]["b"]
+    assert t["kind"] == "stream" and t["fallbacks"] >= 4 and t["observe_ms_p50_p99"][1] > 0, t
+
+
 if __name__ == "__main__":
     _runner.run(globals())

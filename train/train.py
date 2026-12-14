@@ -2,6 +2,8 @@
 """Train the learned predictor (CA + GRU residual) on the WSL machine, export numpy weights for the Orin.
 
     python -m train.train --logs 'data/*-cam-orin.csv' 'data/*wide-cam-orin.csv' --out models/pred.npz
+    python -m train.train --kind stream --hidden 1024 --logs 'data/*-rec-rs-s*-orin.csv' \
+        --val-runs rs-s101- rs-s102- rs-s103- --out models/pred_rs_h1024.npz
 
 Run from the repository root (it imports src/). Do NOT run on the Jetson (CPU load; the Orin only runs
 inference, src/track/predictor.GRUModel). Split is by run file (--val-runs names, else every 5th file), so
@@ -14,6 +16,17 @@ torch.cuda.is_available() is True for a cu124 build on an RTX 50 (sm_120), which
 kernel ("no kernel image is available for execution on the device"). The best epoch's model is moved to the CPU for the validation RMS, the export and the numpy check, so the
 exported weights and the check do not depend on the device. The device used and the training time go
 into the model's meta.
+
+--kind stream (src/track/predictor.StreamGRUModel): one GRU step a frame with the hidden state carried, as
+at run time. Training is truncated backpropagation through time: each epoch cuts every track segment of the
+training runs into pieces of --piece frames at a random offset, starts each piece from a zero hidden state,
+runs the pieces side by side in chunks of --chunk frames (the hidden state carried, the gradient cut between
+chunks) and counts the loss only from frame --warmup of a piece (run time uses the hidden state from frame
+--warmup of a track). Validation runs whole segments from a zero hidden state, as at run time. The inputs
+are clipped to +-clip_z after normalisation (the numpy step clips the same); dt and hit get a floor on their
+scale (STD_FLOOR) so a dropped frame or a miss does not read as thousands of sigmas when the recordings had
+none. The numpy check runs the float32 numpy step over a long validation segment: max difference of the
+residual <= 1e-3 ball diameters (0.04 mm), else exit 1.
 """
 
 from __future__ import annotations
@@ -33,8 +46,14 @@ sys.path.insert(0, str(ROOT))
 import torch                                       # noqa: E402
 from torch import nn                               # noqa: E402
 
-from src.track.predictor import FEATURES, GRUModel  # noqa: E402
+from src.track.config import TrackConfig            # noqa: E402
+from src.track.predictor import FEATURES, STREAM_FEATURES, GRUModel, load_model  # noqa: E402
 from train import dataset as DS                    # noqa: E402
+
+# stream inputs: scale floor per feature (default 1e-3). Agent assumption: a frame late by a quarter period
+# (4 ms) is 1 sigma of dt, a miss is 2 sigma of hit, even when the training recordings had neither.
+STD_FLOOR = {"dt": 0.004, "hit": 0.5}
+STREAM_CHECK_MAX_DIFF = 1e-3          # ball diameters, numpy float32 vs torch over a long segment
 
 
 class ResidualGRU(nn.Module):
@@ -48,6 +67,25 @@ class ResidualGRU(nn.Module):
         _, h = self.gru(x)
         y = torch.tanh(self.h1(torch.cat([h[-1], hn[:, None]], dim=1)))
         return self.h2(y)
+
+
+class StreamGRU(nn.Module):
+    """GRU over a stream (one step a frame) and the same head as ResidualGRU, for several horizons a frame."""
+
+    def __init__(self, n_in=len(STREAM_FEATURES), hidden=256, head=32, dropout=0.0):
+        super().__init__()
+        self.gru = nn.GRU(n_in, hidden, batch_first=True)
+        self.h1 = nn.Linear(hidden + 1, head)
+        self.h2 = nn.Linear(head, 2)
+        self.drop = nn.Dropout(dropout)
+
+    def heads(self, hs, hn):
+        """hs (B, T, H) hidden states, hn (B, T, K) normalised horizons -> (B, T, K, 2). The same as h1 on
+        [hidden, horizon] for each horizon, without copying the hidden state K times."""
+        hs = self.drop(hs)
+        w, n = self.h1.weight, hs.shape[-1]
+        z = (hs @ w[:, :n].T + self.h1.bias).unsqueeze(2) + hn.unsqueeze(-1) * w[:, n]
+        return self.h2(torch.tanh(z))
 
 
 def gpu_problem() -> str | None:
@@ -73,6 +111,7 @@ def split(paths, val_names):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--kind", choices=("window", "stream"), default="window")
     ap.add_argument("--logs", nargs="+", required=True)
     ap.add_argument("--val-runs", nargs="*", default=None, help="substrings of the validation run files")
     ap.add_argument("--window", type=int, default=16)
@@ -80,14 +119,25 @@ def main(argv=None) -> int:
     ap.add_argument("--h-min", type=float, default=0.02)
     ap.add_argument("--h-max", type=float, default=0.15)
     ap.add_argument("--per-frame", type=int, default=4)
-    ap.add_argument("--epochs", type=int, default=60)
-    ap.add_argument("--batch", type=int, default=512)
-    ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--epochs", type=int, default=None, help="default 60 (window) / 100 (stream)")
+    ap.add_argument("--batch", type=int, default=None, help="samples (window, default 512) / pieces (stream, default 32)")
+    ap.add_argument("--lr", type=float, default=None, help="default 2e-3 (window) / 1e-3 (stream)")
+    ap.add_argument("--piece", type=int, default=2048, help="stream: frames a piece (from a zero hidden state)")
+    ap.add_argument("--chunk", type=int, default=128, help="stream: frames between gradient cuts")
+    ap.add_argument("--warmup", type=int, default=60, help="stream: frames before the hidden state is used")
+    ap.add_argument("--head", type=int, default=32, help="stream: head width")
+    ap.add_argument("--dropout", type=float, default=0.1, help="stream: on the hidden state before the head")
+    ap.add_argument("--weight-decay", type=float, default=1e-4, help="stream: AdamW")
+    ap.add_argument("--clip-z", type=float, default=TrackConfig.learned_max_z, help="stream: input clip [sigma]")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="models/pred.npz")
     ap.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
                     help="auto: cuda if torch can run on the GPU (build has its architecture), else cpu")
     a = ap.parse_args(argv)
+    stream = a.kind == "stream"
+    a.epochs = a.epochs or (100 if stream else 60)
+    a.batch = a.batch or (32 if stream else 512)
+    a.lr = a.lr or (1e-3 if stream else 2e-3)
     problem = gpu_problem() if a.device != "cpu" else None
     if problem:
         print(f"--device {a.device}: {problem}" + ("" if a.device == "cuda" else "; training on the CPU"))
@@ -101,6 +151,8 @@ def main(argv=None) -> int:
     if len(paths) < 2:
         print(f"need >= 2 log files (train / val split by run), got {len(paths)}")
         return 1
+    if stream:
+        return train_stream(a, paths, dev, dev_name)
     data = DS.build(paths, a.window, (a.h_min, a.h_max), a.per_frame, seed=a.seed)
     if data is None:
         print("no samples")
@@ -158,7 +210,7 @@ def main(argv=None) -> int:
               "h1_w": sd["h1.weight"].numpy(), "h1_b": sd["h1.bias"].numpy(),
               "h2_w": sd["h2.weight"].numpy(), "h2_b": sd["h2.bias"].numpy(),
               "x_mean": x_mean, "x_std": x_std, "h_mean": np.array(h_mean), "h_std": np.array(h_std), "y_std": y_std}
-    meta = {"window": a.window, "h_min_s": a.h_min, "h_max_s": a.h_max, "hidden": a.hidden, "features": list(FEATURES),
+    meta = {"kind": "window", "window": a.window, "h_min_s": a.h_min, "h_max_s": a.h_max, "hidden": a.hidden, "features": list(FEATURES),
             "train_runs": [str(paths[i]) for i in tr_runs], "val_runs": [str(paths[i]) for i in va_runs],
             "n_train": int(tr.sum()), "n_val": int(va.sum()), "val_rms_px": {"hold": none_rms, "ca": ca_rms, "learned": le_rms},
             "created": time.strftime("%Y-%m-%d %H:%M"), "seed": a.seed, "epochs": a.epochs, "torch": torch.__version__,
@@ -178,6 +230,169 @@ def main(argv=None) -> int:
     md = float(np.max(diffs))
     print(f"wrote {out}; numpy vs torch max diff {md:.2e} over {n} val samples")
     return 0 if md <= 1e-4 else 1
+
+
+def _segments(runs, idx):
+    """(run, start, end) of every track segment (n == 1 starts one) of the runs idx."""
+    out = []
+    for ri in idx:
+        starts = list(np.where(runs[ri]["n"] == 1)[0]) + [len(runs[ri]["n"])]
+        out += [(ri, s, e) for s, e in zip(starts[:-1], starts[1:]) if e > s]
+    return out
+
+
+def _pack(runs, pieces, norm, warmup, chunk):
+    """Pieces (run, start, end) side by side, padded to a multiple of chunk: X (B, T, F), Hn (B, T, K),
+    Y (B, T, K, 2) normalised (0 where missing), M (B, T, K) loss mask."""
+    xm, xs, clip, hm, hs, ys = norm
+    T = max(e - s for _, s, e in pieces)
+    T = -(-T // chunk) * chunk
+    K = runs[pieces[0][0]]["H"].shape[1]
+    X = np.zeros((len(pieces), T, xm.size), np.float32)
+    Hn = np.zeros((len(pieces), T, K), np.float32)
+    Y = np.zeros((len(pieces), T, K, 2), np.float32)
+    M = np.zeros((len(pieces), T, K), np.float32)
+    for b, (ri, s, e) in enumerate(pieces):
+        r, n = runs[ri], e - s
+        X[b, :n] = np.clip((r["rows"][s:e] - xm) / xs, -clip, clip)
+        Hn[b, :n] = (r["H"][s:e] - hm) / hs
+        y = r["Y"][s:e] / ys
+        ok = ~np.isnan(y).any(-1)
+        Y[b, :n] = np.where(ok[..., None], y, 0.0)
+        M[b, :n] = ok & (np.arange(n) + 1 >= warmup)[:, None]
+    return X, Hn, Y, M
+
+
+def _stream_loss(model, X, Hn, Y, M, chunk, dev, opt=None):
+    """Sum of squared errors and mask count over the chunks (gradient steps when opt is given)."""
+    B = X.shape[0]
+    h = torch.zeros(1, B, model.gru.hidden_size, device=dev)
+    sse, cnt = 0.0, 0.0
+    for c in range(0, X.shape[1], chunk):
+        x, hn, y, m = (torch.as_tensor(z[:, c:c + chunk], device=dev) for z in (X, Hn, Y, M))
+        if m.sum() == 0 and opt is not None:
+            with torch.no_grad():
+                _, h = model.gru(x, h)
+            continue
+        out, h = model.gru(x, h)
+        e = ((model.heads(out, hn) - y) ** 2).sum(-1) * m
+        if opt is not None:
+            loss = e.sum() / m.sum().clamp(min=1.0)
+            opt.zero_grad(); loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
+            h = h.detach()
+        sse += float(e.sum().detach()); cnt += float(m.sum())
+    return sse, cnt
+
+
+def train_stream(a, paths, dev, dev_name) -> int:
+    runs = DS.build_streams(paths, (a.h_min, a.h_max), a.per_frame, seed=a.seed)
+    by_path = {r["path"]: i for i, r in enumerate(runs)}
+    tr_files, va_files = split(paths, a.val_runs)
+    tr_runs = [by_path[str(paths[i])] for i in tr_files if str(paths[i]) in by_path]
+    va_runs = [by_path[str(paths[i])] for i in va_files if str(paths[i]) in by_path]
+    if not tr_runs or not va_runs:
+        print(f"empty split: {len(tr_runs)} train runs, {len(va_runs)} val runs with rows")
+        return 1
+    rows = np.concatenate([runs[i]["rows"] for i in tr_runs])
+    xm = rows.mean(0).astype(np.float32)
+    xs = np.maximum(rows.std(0), [STD_FLOOR.get(f, 1e-3) for f in STREAM_FEATURES]).astype(np.float32)
+    Htr = np.concatenate([runs[i]["H"].ravel() for i in tr_runs])
+    hm, hs = float(Htr.mean()), float(max(Htr.std(), 1e-3))
+    Ytr = np.concatenate([runs[i]["Y"].reshape(-1, 2) for i in tr_runs])
+    ys = np.maximum(np.nanstd(Ytr, 0), 1e-4).astype(np.float32)
+    clipped = float(np.mean(np.any(np.abs((rows - xm) / xs) > a.clip_z, 1)))
+    print(f"stream: {len(tr_runs)} train runs ({len(rows)} frames), {len(va_runs)} val runs; "
+          f"train rows beyond +-{a.clip_z} sigma {clipped * 100:.3f} %")
+    norm = (xm, xs, a.clip_z, hm, hs, ys)
+    tr_seg, va_seg = _segments(runs, tr_runs), _segments(runs, va_runs)
+    Xv, Hv, Yv, Mv = _pack(runs, va_seg, norm, a.warmup, a.chunk)
+    model = StreamGRU(hidden=a.hidden, head=a.head, dropout=a.dropout).to(dev)
+    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.weight_decay)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
+    rng = np.random.default_rng(a.seed)
+    best, best_ep, best_state = float("inf"), -1, None
+    t_start = time.time()
+    for ep in range(a.epochs):
+        pieces = []
+        for ri, s, e in tr_seg:
+            off = int(rng.integers(0, a.piece))
+            for p0 in range(s - off, e, a.piece):
+                p1 = min(e, p0 + a.piece)
+                p0 = max(s, p0)
+                if p1 - p0 > a.warmup:
+                    pieces.append((ri, p0, p1))
+        rng.shuffle(pieces)
+        model.train()
+        sse = cnt = 0.0
+        for i in range(0, len(pieces), a.batch):
+            q, w = _stream_loss(model, *_pack(runs, pieces[i:i + a.batch], norm, a.warmup, a.chunk), a.chunk, dev, opt)
+            sse += q; cnt += w
+        sched.step()
+        model.eval()
+        with torch.no_grad():
+            q, w = _stream_loss(model, Xv, Hv, Yv, Mv, a.chunk, dev)
+        vl = q / max(w, 1.0)
+        if vl < best:
+            best, best_ep, best_state = vl, ep, {k: v.detach().to("cpu").clone() for k, v in model.state_dict().items()}
+        if ep % 10 == 0 or ep == a.epochs - 1:
+            print(f"epoch {ep:3d}  train {sse / max(cnt, 1.0):.4f}  val {vl:.4f}  ({len(pieces)} pieces, {time.time() - t_start:.0f} s)")
+    train_s = time.time() - t_start
+    print(f"trained {a.epochs} epochs in {train_s:.0f} s on {dev}; best val epoch {best_ep}")
+    model = model.to("cpu")
+    model.load_state_dict(best_state)
+    model.eval()
+    # validation RMS [px] over whole segments from frame `warmup` (no run-time fallbacks here: train/evaluate.py)
+    with torch.no_grad():
+        out, _ = model.gru(torch.as_tensor(Xv))
+        pv = model.heads(out, torch.as_tensor(Hv)).numpy() * ys
+    m = Mv > 0
+    D = np.zeros(Mv.shape[:2], np.float32)
+    Yraw = np.zeros(Yv.shape, np.float32)
+    Eh = np.zeros(Yv.shape, np.float32)
+    for b, (ri, s, e) in enumerate(va_seg):
+        D[b, :e - s] = runs[ri]["D"][s:e]
+        Yraw[b, :e - s] = np.nan_to_num(runs[ri]["Y"][s:e])
+        Eh[b, :e - s] = np.nan_to_num(runs[ri]["E_hold"][s:e])
+    Dk = np.broadcast_to(D[:, :, None, None], Yv.shape)
+    rms = lambda e: float(np.sqrt(np.mean(np.sum(e[m] ** 2, -1))))
+    ca_rms, le_rms, none_rms = rms(Yraw * Dk), rms((Yraw - pv) * Dk), rms(Eh)
+    print(f"val RMS [px] at random h in [{a.h_min}, {a.h_max}] s from frame {a.warmup}: "
+          f"hold {none_rms:.2f}, CA {ca_rms:.2f}, learned {le_rms:.2f}")
+    sd = model.state_dict()
+    arrays = {"w_ih": sd["gru.weight_ih_l0"].numpy(), "w_hh": sd["gru.weight_hh_l0"].numpy(),
+              "b_ih": sd["gru.bias_ih_l0"].numpy(), "b_hh": sd["gru.bias_hh_l0"].numpy(),
+              "h1_w": sd["h1.weight"].numpy(), "h1_b": sd["h1.bias"].numpy(),
+              "h2_w": sd["h2.weight"].numpy(), "h2_b": sd["h2.bias"].numpy(),
+              "x_mean": xm, "x_std": xs, "h_mean": np.array(hm), "h_std": np.array(hs), "y_std": ys}
+    meta = {"kind": "stream", "warmup": a.warmup, "clip_z": a.clip_z, "h_min_s": a.h_min, "h_max_s": a.h_max,
+            "hidden": a.hidden, "head": a.head, "features": list(STREAM_FEATURES), "std_floor": STD_FLOOR,
+            "piece": a.piece, "chunk": a.chunk, "dropout": a.dropout, "weight_decay": a.weight_decay, "lr": a.lr,
+            "batch": a.batch, "per_frame": a.per_frame, "train_runs": [runs[i]["path"] for i in tr_runs],
+            "val_runs": [runs[i]["path"] for i in va_runs], "n_train_frames": int(len(rows)),
+            "n_val": int(m.sum()), "val_rms_px": {"hold": none_rms, "ca": ca_rms, "learned": le_rms},
+            "best_epoch": best_ep, "created": time.strftime("%Y-%m-%d %H:%M"), "seed": a.seed, "epochs": a.epochs,
+            "torch": torch.__version__, "device": str(dev), "device_name": dev_name, "train_s": round(train_s, 1)}
+    outp = Path(a.out)
+    outp.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(outp, meta=np.array(json.dumps(meta)), **arrays)
+    # numpy float32 step == torch over the longest validation segment (the Orin runs the numpy one)
+    g = load_model(outp)
+    b = int(np.argmax([e - s for _, s, e in va_seg]))
+    ri, s, e = va_seg[b]
+    n = min(e - s, 3000)
+    x = torch.as_tensor(np.clip((runs[ri]["rows"][s:s + n] - xm) / xs, -a.clip_z, a.clip_z)[None])
+    hcheck = (a.h_min + a.h_max) / 2
+    with torch.no_grad():
+        out, _ = model.gru(x)
+        rt = model.heads(out, torch.full((1, n, 1), (hcheck - hm) / hs)).numpy()[0, :, 0] * ys
+    h, md = g.zero(), 0.0
+    for j in range(n):
+        h = g.step(g.normalise(runs[ri]["rows"][s + j]), h)
+        md = max(md, float(np.max(np.abs(g.head(h, hcheck) - rt[j]))))
+    print(f"wrote {outp}; numpy float32 vs torch max diff {md:.2e} ball diameters over {n} frames of a val segment")
+    return 0 if md <= STREAM_CHECK_MAX_DIFF else 1
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ from src.track import runner as RU                # noqa: E402
 from src.sensing.calib import AIM_MAP_PATH, AimMap  # noqa: E402
 from src.track.config import MODES, TrackConfig, check_ramp_limits  # noqa: E402
 from src.track.controller import Controller       # noqa: E402
-from src.track.predictor import GRUModel, Predictor  # noqa: E402
+from src.track.predictor import Predictor, load_model  # noqa: E402
 from src.track.servo_cmd import ServoCommander, angle_limits  # noqa: E402
 
 
@@ -142,7 +142,7 @@ def main(argv=None) -> int:
     aim = load_aim_map(a, calib)
     if aim is None:
         return 1
-    model = GRUModel.load(a.model) if a.model else None
+    model = load_model(a.model) if a.model else None
     rig = preview = None
     cam_log = ctrl_log = None
     summary = {"exit": "error"}

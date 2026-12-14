@@ -33,3 +33,34 @@ scp models/pred.npz sihaun-jetson:object-tracking/models/
 ```
 `train.train` 은 내보낸 numpy 추론과 torch 출력을 비교해 최대 차가 1e-4 를 넘으면 exit 1.
 젯슨 실행: `tools/track_run.py --mode learned --model models/pred.npz ...`
+
+## 스트리밍 GRU (`--kind stream`, rand_sweep 비교 — `logs/experiments/2026-12-14-rand-sweep.md`)
+프레임마다 GRU 1 스텝, 은닉 상태를 트랙 시작부터 이어 감 (`src/track/predictor.StreamGRUModel`, numpy float32).
+젯슨 측정 (탐색): 은닉 1024 → 프레임당 0.43 / 0.55 ms (중앙 / p99), 출력층 0.13 / 0.18 ms.
+학습은 잘린 BPTT: 트랙 구간을 `--piece` 프레임 조각으로 자르고 (epoch 마다 무작위 시작점), 조각마다 0 은닉에서
+`--chunk` 프레임씩 진행, 손실은 조각의 `--warmup` 번째 프레임부터 셈. 검증은 구간 전체를 0 은닉에서 돌림 (실행 때와 같음).
+내보낸 numpy float32 스텝과 torch 의 차가 긴 검증 구간에서 1e-3 공 지름 (0.04 mm) 을 넘으면 exit 1.
+
+녹화 19 런 (학습 16 · 검증 3, 무효 1526-s2 · 1532-s4 는 뺌) 으로 은닉 256 · 512 · 1024 를 학습:
+```bash
+git pull                                                   # 코드와 녹화 로그 (logs/runs/2026-12-14-*-rec-rs-*)
+L=logs/runs/2026-12-14
+LOGS=$(echo $L-{1524-rec-rs-s1,1633-rec-rs-s2,1529-rec-rs-s3,1636-rec-rs-s4,1534-rec-rs-s5,1537-rec-rs-s6,1540-rec-rs-s7,1542-rec-rs-s8,1545-rec-rs-s9,1548-rec-rs-s10,1609-rec-rs-s11,1612-rec-rs-s12,1615-rec-rs-s13,1617-rec-rs-s14,1620-rec-rs-s15,1623-rec-rs-s16,1625-rec-rs-s101,1628-rec-rs-s102,1630-rec-rs-s103}-orin.csv)
+ls $LOGS | wc -l                                           # 19 이어야 함
+for H in 256 512 1024; do
+  python -m train.train --kind stream --hidden $H --logs $LOGS --val-runs rs-s101- rs-s102- rs-s103- \
+      --out models/pred_rs_h$H.npz 2>&1 | tee models/pred_rs_h$H.log
+done
+scp models/pred_rs_h*.npz models/pred_rs_h*.log sihaun-jetson:object-tracking/models/
+```
+기본값: epoch 100 · 조각 32 개씩 · lr 1e-3 (AdamW, weight decay 1e-4, cosine) · `--piece 2048` · `--chunk 128` ·
+`--warmup 60` (1 s) · 출력층 폭 32 · dropout 0.1 · 입력 ±6 σ 에서 자름 · dt · hit 의 척도 하한 0.004 s · 0.5 (에이전트 가정).
+각 로그 끝의 `val RMS [px]` 줄 (hold · CA · learned) 과 `numpy float32 vs torch` 줄을 확인.
+
+오프라인 비교 (젯슨, 같은 녹화를 실행 코드 `Predictor` 로 재생, 시간 측정 포함):
+```bash
+.venv/bin/python -m train.evaluate --logs logs/runs/2026-12-14-16{25,28,30}-rec-rs-s10?-orin.csv \
+    --model old=models/pred.npz h256=models/pred_rs_h256.npz h512=models/pred_rs_h512.npz h1024=models/pred_rs_h1024.npz \
+    --h-ms 60 77 100 --json logs/experiments/rs-offline.json
+```
+torch 가 있는 Python 에서 `tests/test_train_stream.py` 가 합성 로그로 두 종류 (window · stream) 학습을 끝까지 돌려 봄 (torch 없으면 SKIP).
