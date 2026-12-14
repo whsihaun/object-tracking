@@ -1,0 +1,141 @@
+{
+  "run_id": "2026-12-14-1316-moveronly-u110-cam",
+  "board": "jetson",
+  "csv": "2026-12-14-1316-moveronly-u110-cam-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "seq",
+    "dropped",
+    "diameter_px",
+    "circularity",
+    "candidates"
+  ],
+  "start_wall": "2026-12-14 13:16:43 +0900",
+  "start_monotonic_s": 315764.450891614,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "d9dd213d310d258a39e4da8e0cb763b41939bd3f",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-14-2026 13:16:43 RAM 3175/7607MB (lfb 11x1MB) SWAP 1/3804MB (cached 0MB) CPU [12%@1728,14%@1728,23%@1728,20%@1728,9%@1728,10%@1728] GR3D_FREQ 0% cpu@53.312C soc2@52.281C soc0@52.062C gpu@53.625C tj@53.625C soc1@53.093C VDD_IN 8200mW/8200mW VDD_CPU_GPU_CV 2007mW/2007mW VDD_SOC 2755mW/2755mW",
+  "cpu_clocks": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  },
+  "settings": {
+    "tool": "tools/vision_run.py",
+    "seconds": 90.0,
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=2 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "flip": 2,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 83,
+        "settle_s": 1.3432332969969139,
+        "rg_first": 1.6354503321748082,
+        "bg_first": 0.7236845512060945,
+        "rg_at_lock": 1.1192886302242837,
+        "bg_at_lock": 0.9943506967652598,
+        "change_at_lock": 0.019414659642137816
+      }
+    },
+    "frames_dir": null,
+    "save_every_s": null,
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-14 13:18:15 +0900",
+  "end_monotonic_s": 315856.552652355,
+  "rows_written": 5405,
+  "rows_dropped": 0,
+  "summary": {
+    "rows": 5405,
+    "frames_captured": 5405,
+    "dropped": 0,
+    "read_failures": 0,
+    "detected": 5405,
+    "detect_rate": 1.0,
+    "proc_ms_mean": 3.3481029951281562,
+    "proc_ms_max": 7.770419004373252,
+    "processed_fps": 60.045330393946465,
+    "frame_gap_ms_max": 19.515139,
+    "t0_monotonic_s": 315766.462440043,
+    "exit": "normal"
+  },
+  "cpu_clocks_end": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  }
+}

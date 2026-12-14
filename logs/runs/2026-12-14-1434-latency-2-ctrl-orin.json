@@ -1,0 +1,271 @@
+{
+  "run_id": "2026-12-14-1434-latency-2-ctrl",
+  "board": "jetson",
+  "csv": "2026-12-14-1434-latency-2-ctrl-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "target_u",
+    "target_v",
+    "src",
+    "h_ms",
+    "res_u",
+    "res_v",
+    "des_pan_deg",
+    "des_tilt_deg",
+    "cmd_pan_us",
+    "cmd_tilt_us",
+    "clipped",
+    "wrote",
+    "fb_e_pan",
+    "fb_e_tilt",
+    "i_pan",
+    "i_tilt",
+    "armed",
+    "aim_x_mm",
+    "aim_y_mm",
+    "hits",
+    "pos_std_mm",
+    "det_age_ms",
+    "decision_on",
+    "reasons",
+    "ch15_on",
+    "latched",
+    "phase"
+  ],
+  "start_wall": "2026-12-14 14:35:02 +0900",
+  "start_monotonic_s": 320463.92528603,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "f44672b576601a09488f3fee3b6a1008313dd390",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-14-2026 14:35:03 RAM 3139/7607MB (lfb 4x4MB) SWAP 1/3804MB (cached 0MB) CPU [8%@1728,8%@1728,22%@1728,14%@1728,12%@1728,19%@1728] GR3D_FREQ 0% cpu@54.343C soc2@53C soc0@52.75C gpu@54.531C tj@54.531C soc1@53.781C VDD_IN 8160mW/8160mW VDD_CPU_GPU_CV 2007mW/2007mW VDD_SOC 2676mW/2676mW",
+  "cpu_clocks": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  },
+  "settings": {
+    "tool": "tools/latency_run.py",
+    "center": [
+      5.0,
+      -12.0
+    ],
+    "amp": 4.0,
+    "hold_s": 0.6,
+    "n_steps": 20,
+    "settle_s": 1.5,
+    "spot_lag_s": 0.25,
+    "ramp": {
+      "max_speed_deg_s": 45.0,
+      "max_acc_deg_s2": 800.0,
+      "servo_write_hz": 50.0,
+      "control_hz": 100.0
+    },
+    "levels": [
+      0.1,
+      0.5,
+      0.9
+    ],
+    "camera": {
+      "backend": "gstreamer-gi",
+      "pipeline": "nvarguscamerasrc name=src sensor-id=0 sensor-mode=4 aelock=true awblock=false exposuretimerange=\"2000000 2000000\" gainrange=\"8 8\" ispdigitalgainrange=\"1 1\" ! video/x-raw(memory:NVMM), width=1280, height=720, format=NV12, framerate=60/1 ! nvvidconv flip-method=2 ! video/x-raw, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink name=sink drop=true max-buffers=1 sync=false",
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "exposure_ns": 2000000,
+      "gain": 8.0,
+      "sensor_mode": 4,
+      "flip": 2,
+      "awb": {
+        "mode": "settle_then_lock",
+        "min_s": 1.0,
+        "window_s": 0.25,
+        "lag_s": 0.5,
+        "tol": 0.02,
+        "timeout_s": 5.0,
+        "frames": 81,
+        "settle_s": 1.3108764020144008,
+        "rg_first": 1.637739331539505,
+        "bg_first": 0.7248529830128186,
+        "rg_at_lock": 1.1285983736774907,
+        "bg_at_lock": 1.0062321646097467,
+        "change_at_lock": 0.017240701411924554
+      }
+    },
+    "detector": {
+      "hsv_low": [
+        0,
+        120,
+        40
+      ],
+      "hsv_high": [
+        20,
+        255,
+        254
+      ],
+      "min_area_px": 150.0,
+      "max_area_px": 40000.0,
+      "min_circularity": 0.9,
+      "min_solidity": 0.6,
+      "ignore_rects": []
+    },
+    "calib": {
+      "pan": {
+        "us_ref": 2227.05,
+        "deg_ref": 0.0,
+        "us_per_deg": -11.11111111111111
+      },
+      "tilt": {
+        "us_ref": 1561.29,
+        "deg_ref": 0.0,
+        "us_per_deg": 11.11111111111111
+      }
+    },
+    "aim_map_meta": {
+      "run_id": "2026-12-12-2050-aimcal-r",
+      "created": "2026-12-12 20:51",
+      "fake": false,
+      "laser_calib": {
+        "pan": {
+          "us_ref": 2227.05,
+          "deg_ref": 0.0,
+          "us_per_deg": -11.11111111111111
+        },
+        "tilt": {
+          "us_ref": 1561.29,
+          "deg_ref": 0.0,
+          "us_per_deg": 11.11111111111111
+        }
+      },
+      "camera": {
+        "width": 1280,
+        "height": 720,
+        "sensor_mode": 4,
+        "flip": 2
+      },
+      "plane": "board (spots on the ball dropped)",
+      "fit_n": 24,
+      "fit_rms_deg": 0.46229438570707265,
+      "fit_max_deg": 0.7639790133749403,
+      "fit_rms_px": 11.072369826198791,
+      "fit_max_px": 17.691919248321316,
+      "check_n": 4,
+      "check_rms_deg": 0.9757893832857877,
+      "check_max_deg": 1.2746085004194547,
+      "check_rms_px": 22.718823879426147,
+      "check_max_px": 29.166667618075433
+    },
+    "fake": false,
+    "sim_servo_dead_ms": null,
+    "seconds": 37.0,
+    "preview": null
+  },
+  "status": "closed",
+  "end_wall": "2026-12-14 14:35:31 +0900",
+  "end_monotonic_s": 320493.051856397,
+  "rows_written": 2701,
+  "rows_dropped": 0,
+  "summary": {
+    "stop": "policy done",
+    "frames": 1622,
+    "detected": 1622,
+    "spot_frames_on": 1617,
+    "spots": 1616,
+    "err_pairs": 1616,
+    "laser_on_ball_frames": 1617,
+    "spot_missed_on_ball": 1,
+    "err_rms_px": 508.052604011459,
+    "err_max_px": 557.9350712498825,
+    "err_rms_mm": 107.98125079777799,
+    "hit_rate": 0.0,
+    "proc_ms_mean": 8.101331980538102,
+    "proc_ms_max": 14.669767988380045,
+    "spot_ms_mean": 4.205888313284212,
+    "control_ticks": 2701,
+    "control_on_ticks": 2693,
+    "control_dt_max_ms": 11.44,
+    "readback_disagreements": 0,
+    "closed_mid_tick": 0,
+    "watchdog_trips": 0,
+    "watchdog_errors": [],
+    "control_error": null,
+    "tracker": {
+      "steps": 1622,
+      "accepted": 1622,
+      "rejected": 0,
+      "missing": 0,
+      "tracks_started": 1,
+      "tracks_lost": 0
+    },
+    "servo_writes": 1264,
+    "servo_clipped_ticks": 0,
+    "t0_monotonic_s": 320465.943451237,
+    "exit": "normal",
+    "errors": [],
+    "servo_close": {
+      "released": [
+        0,
+        1
+      ],
+      "asleep": false,
+      "others_pulsing": [
+        12,
+        13
+      ],
+      "errors": []
+    },
+    "ch15_at_exit": "OFF",
+    "servo_at_exit": {
+      "0": "OFF",
+      "1": "OFF"
+    }
+  },
+  "cpu_clocks_end": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  }
+}
