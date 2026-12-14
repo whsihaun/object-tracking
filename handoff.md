@@ -10,7 +10,7 @@
 4. 재부팅했으면 학생이 `sudo jetson_clocks` 를 다시 실행함 (런 머리 `cpu_clocks.fixed` 로 확인)
 
 ## 다음 작업 시퀀스 (단일)
-1. **회의록 검토 (학생)**: 프롬프트 67 개 · 시각 · 결정자 · 가정 (아래 미결). `[PC 계정명]` 가림을 원문으로 되돌릴지도
+1. **회의록 검토 (학생)**: 프롬프트 68 개 · 시각 · 결정자 · 가정 (아래 미결). `[PC 계정명]` 가림을 원문으로 되돌릴지도
 2. **`tools/run_report.py` 중단 런 처리 (계획 승인 후)**: Ctrl-C 로 끝난 런은 `track_run` 요약이 `{"exit": "interrupted"}` 뿐이라 `KeyError: 't0_monotonic_s'` 로 멈춤 → `free.sh` 끝에 traceback · `result: FAILED`
    - 시험 입력 (양성 대조): `logs/runs/2026-12-14-1950-free-new77-*` (실제 중단 런). 기대: 표가 나오고 `exit interrupted` 를 적음
    - `demo.sh` (track_with_mover 경유) 도 같은지 가짜 런으로 확인 (지금은 가정)
