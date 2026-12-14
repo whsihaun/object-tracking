@@ -120,8 +120,10 @@ class Rig:
         lo_hi = (L.LASER_PAN_DEG, L.LASER_TILT_DEG)
         self.start_deg = tuple(min(max(v, r[0]), r[1]) for v, r in zip(start, lo_hi))
         if a.fake:
+            dead_ms = getattr(a, "sim_servo_dead_ms", None)      # tools/latency_run.py: a known delay to find
+            servo = R.ServoSim() if dead_ms is None else R.ServoSim(dead_s=dead_ms / 1000.0)
             self.backend = R.SimBackend(self.bus, calib, width=a.width, height=a.height, fps=float(a.fps),
-                                        ball_path=sim_path(a.sim_ball_path, a.width, a.height))
+                                        ball_path=sim_path(a.sim_ball_path, a.width, a.height), servo=servo)
         else:
             self.backend = C.GStreamerBackend(width=a.width, height=a.height, fps=a.fps,
                                               exposure_ns=a.exposure_us * 1000, gain=a.gain, sensor_mode=a.sensor_mode)
