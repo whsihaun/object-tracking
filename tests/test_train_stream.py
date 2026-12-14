@@ -67,6 +67,14 @@ def test_stream_kind_trains_exports_and_beats_ca():
     v = meta["val_rms_px"]
     assert v["learned"] < v["ca"], v                     # it learned something on the held-out run
     assert m.a["x_std"][PR.STREAM_FEATURES.index("dt")] >= TT.STD_FLOOR["dt"]
+    # --check (no training) on the same logs passes; a file whose weights were changed fails it
+    assert TT.main(["--check", str(out), "--logs", str(DATA / "*.csv"), "--device", "cpu"]) == 0
+    with np.load(out) as z:
+        arr = {k: z[k] for k in z.files}
+    arr["w_hh"] = arr["w_hh"] * 0.5
+    bad = DATA / "stream_changed.npz"
+    np.savez(bad, **arr)
+    assert TT.main(["--check", str(bad), "--logs", str(DATA / "*.csv"), "--device", "cpu"]) == 1
 
 
 def test_window_kind_still_trains():

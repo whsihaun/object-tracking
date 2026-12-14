@@ -55,7 +55,14 @@ scp models/pred_rs_h*.npz models/pred_rs_h*.log sihaun-jetson@sihaun-jetson:obje
 ```
 기본값: epoch 100 · 조각 32 개씩 · lr 1e-3 (AdamW, weight decay 1e-4, cosine) · `--piece 2048` · `--chunk 128` ·
 `--warmup 60` (1 s) · 출력층 폭 32 · dropout 0.1 · 입력 ±6 σ 에서 자름 · dt · hit 의 척도 하한 0.004 s · 0.5 (에이전트 가정).
-각 로그 끝의 `val RMS [px]` 줄 (hold · CA · learned) 과 `numpy float32 vs torch` 줄을 확인.
+줄마다 바로 터미널에 나옴 (`| tee` 로 보내도): 로그 읽기 → epoch 마다 `epoch k/100 … 남은 시간` → 검증 RMS →
+numpy 대조 → 마지막 줄 `result: OK` 또는 `result: FAILED`. 각 로그 끝의 `val RMS [px]` 줄 (hold · CA · learned) 과
+`numpy float32 vs torch` 줄을 확인.
+
+학습 없이 내보낸 파일만 다시 검사 (`--check`, torch 필요, 학습 때와 같은 `$LOGS` 를 같은 순서로):
+```bash
+python -m train.train --check models/pred_rs_h1024.npz --logs $LOGS     # 검증 RMS 가 meta 와 같고 numpy 대조 통과면 result: OK
+```
 
 오프라인 비교 (젯슨, 같은 녹화를 실행 코드 `Predictor` 로 재생, 시간 측정 포함):
 ```bash

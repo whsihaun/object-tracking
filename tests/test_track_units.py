@@ -670,6 +670,7 @@ def test_stream_step_matches_gate_equations_and_clips():
 
 def test_load_model_dispatches_on_kind():
     ms, mw = _tiny_stream(), _tiny_model()
+    assert ms.a["h_mean"].ndim == 0 and ms.a["h_std"].ndim == 0
     with tempfile.TemporaryDirectory() as d:
         ps, pw, pbad = Path(d) / "s.npz", Path(d) / "w.npz", Path(d) / "bad.npz"
         np.savez(ps, meta=np.array(json.dumps(ms.meta)), **ms.a)
@@ -677,6 +678,8 @@ def test_load_model_dispatches_on_kind():
         np.savez(pbad, meta=np.array(json.dumps({**ms.meta, "kind": "lstm"})), **ms.a)
         s2, w2 = PR.load_model(ps), PR.load_model(pw)
         assert s2.kind == "stream" and w2.kind == "window"
+        with np.load(ps) as z:                            # 0-d stays 0-d (numpy 2 refuses float() of a (1,) array)
+            assert all(s2.a[k].shape == z[k].shape for k in s2.KEYS) and s2.a["h_mean"].ndim == 0
         x = np.ones(len(PR.STREAM_FEATURES), np.float32)
         assert np.array_equal(s2.step(x, s2.zero()), ms.step(x, ms.zero()))
         try:

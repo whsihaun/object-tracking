@@ -129,11 +129,15 @@ def main(argv=None) -> int:
     ap.add_argument("--dropout", type=float, default=0.1, help="stream: on the hidden state before the head")
     ap.add_argument("--weight-decay", type=float, default=1e-4, help="stream: AdamW")
     ap.add_argument("--clip-z", type=float, default=TrackConfig.learned_max_z, help="stream: input clip [sigma]")
+    ap.add_argument("--check", default=None, metavar="MODEL.npz",
+                    help="no training: check an exported stream model on --logs (its validation runs from its meta)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="models/pred.npz")
     ap.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
                     help="auto: cuda if torch can run on the GPU (build has its architecture), else cpu")
     a = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)   # every line shows at once, also through `| tee`
     stream = a.kind == "stream"
     a.epochs = a.epochs or (100 if stream else 60)
     a.batch = a.batch or (32 if stream else 512)
@@ -151,9 +155,18 @@ def main(argv=None) -> int:
     if len(paths) < 2:
         print(f"need >= 2 log files (train / val split by run), got {len(paths)}")
         return 1
+    if a.check:
+        rc = check_stream(a, paths)
+        print("result: OK" if rc == 0 else f"result: FAILED (exit {rc}, see the lines above)")
+        return rc
     if stream:
-        return train_stream(a, paths, dev, dev_name)
+        rc = train_stream(a, paths, dev, dev_name)
+        print("result: OK" if rc == 0 else f"result: FAILED (exit {rc}, see the lines above)")
+        return rc
+    t_build = time.time()
+    print(f"reading {len(paths)} logs and replaying the tracker ...")
     data = DS.build(paths, a.window, (a.h_min, a.h_max), a.per_frame, seed=a.seed)
+    print(f"samples built in {time.time() - t_build:.0f} s")
     if data is None:
         print("no samples")
         return 1
@@ -190,8 +203,9 @@ def main(argv=None) -> int:
             vl = nn.functional.mse_loss(model(Xd[vai_d], Hd[vai_d]), Yd[vai_d]).item()
         if vl < best:
             best, best_state = vl, {k: v.detach().to("cpu").clone() for k, v in model.state_dict().items()}
-        if ep % 10 == 0 or ep == a.epochs - 1:
-            print(f"epoch {ep:3d}  train {loss.item():.4f}  val {vl:.4f}  ({time.time() - t_start:.0f} s)")
+        el = time.time() - t_start
+        print(f"epoch {ep + 1:3d}/{a.epochs}  train {loss.item():.4f}  val {vl:.4f}{' *' if vl == best else '  '}"
+              f"  {el:.0f} s, about {el / (ep + 1) * (a.epochs - ep - 1):.0f} s left")
     train_s = time.time() - t_start
     print(f"trained {a.epochs} epochs in {train_s:.0f} s on {dev}")
     model = model.to("cpu")                                   # validation RMS, export and check on the CPU
@@ -229,6 +243,7 @@ def main(argv=None) -> int:
         diffs.append(np.max(np.abs(r - rt)))
     md = float(np.max(diffs))
     print(f"wrote {out}; numpy vs torch max diff {md:.2e} over {n} val samples")
+    print("result: OK" if md <= 1e-4 else "result: FAILED (numpy vs torch differ by more than 1e-4)")
     return 0 if md <= 1e-4 else 1
 
 
@@ -287,7 +302,10 @@ def _stream_loss(model, X, Hn, Y, M, chunk, dev, opt=None):
 
 
 def train_stream(a, paths, dev, dev_name) -> int:
+    t_build = time.time()
+    print(f"reading {len(paths)} logs and replaying the tracker (about 2 s a log) ...")
     runs = DS.build_streams(paths, (a.h_min, a.h_max), a.per_frame, seed=a.seed)
+    print(f"streams built in {time.time() - t_build:.0f} s")
     by_path = {r["path"]: i for i, r in enumerate(runs)}
     tr_files, va_files = split(paths, a.val_runs)
     tr_runs = [by_path[str(paths[i])] for i in tr_files if str(paths[i]) in by_path]
@@ -336,28 +354,16 @@ def train_stream(a, paths, dev, dev_name) -> int:
         vl = q / max(w, 1.0)
         if vl < best:
             best, best_ep, best_state = vl, ep, {k: v.detach().to("cpu").clone() for k, v in model.state_dict().items()}
-        if ep % 10 == 0 or ep == a.epochs - 1:
-            print(f"epoch {ep:3d}  train {sse / max(cnt, 1.0):.4f}  val {vl:.4f}  ({len(pieces)} pieces, {time.time() - t_start:.0f} s)")
+        el = time.time() - t_start
+        print(f"epoch {ep + 1:3d}/{a.epochs}  train {sse / max(cnt, 1.0):.4f}  val {vl:.4f}{' *' if ep == best_ep else '  '}"
+              f"  ({len(pieces)} pieces)  {el:.0f} s, about {el / (ep + 1) * (a.epochs - ep - 1):.0f} s left")
     train_s = time.time() - t_start
-    print(f"trained {a.epochs} epochs in {train_s:.0f} s on {dev}; best val epoch {best_ep}")
+    print(f"trained {a.epochs} epochs in {train_s:.0f} s on {dev}; best val epoch {best_ep + 1}")
+    print("validation RMS of the best epoch on the CPU ...")
     model = model.to("cpu")
     model.load_state_dict(best_state)
     model.eval()
-    # validation RMS [px] over whole segments from frame `warmup` (no run-time fallbacks here: train/evaluate.py)
-    with torch.no_grad():
-        out, _ = model.gru(torch.as_tensor(Xv))
-        pv = model.heads(out, torch.as_tensor(Hv)).numpy() * ys
-    m = Mv > 0
-    D = np.zeros(Mv.shape[:2], np.float32)
-    Yraw = np.zeros(Yv.shape, np.float32)
-    Eh = np.zeros(Yv.shape, np.float32)
-    for b, (ri, s, e) in enumerate(va_seg):
-        D[b, :e - s] = runs[ri]["D"][s:e]
-        Yraw[b, :e - s] = np.nan_to_num(runs[ri]["Y"][s:e])
-        Eh[b, :e - s] = np.nan_to_num(runs[ri]["E_hold"][s:e])
-    Dk = np.broadcast_to(D[:, :, None, None], Yv.shape)
-    rms = lambda e: float(np.sqrt(np.mean(np.sum(e[m] ** 2, -1))))
-    ca_rms, le_rms, none_rms = rms(Yraw * Dk), rms((Yraw - pv) * Dk), rms(Eh)
+    none_rms, ca_rms, le_rms, n_val = _stream_val_rms(model, runs, va_seg, norm, a.warmup, a.chunk)
     print(f"val RMS [px] at random h in [{a.h_min}, {a.h_max}] s from frame {a.warmup}: "
           f"hold {none_rms:.2f}, CA {ca_rms:.2f}, learned {le_rms:.2f}")
     sd = model.state_dict()
@@ -371,28 +377,96 @@ def train_stream(a, paths, dev, dev_name) -> int:
             "piece": a.piece, "chunk": a.chunk, "dropout": a.dropout, "weight_decay": a.weight_decay, "lr": a.lr,
             "batch": a.batch, "per_frame": a.per_frame, "train_runs": [runs[i]["path"] for i in tr_runs],
             "val_runs": [runs[i]["path"] for i in va_runs], "n_train_frames": int(len(rows)),
-            "n_val": int(m.sum()), "val_rms_px": {"hold": none_rms, "ca": ca_rms, "learned": le_rms},
-            "best_epoch": best_ep, "created": time.strftime("%Y-%m-%d %H:%M"), "seed": a.seed, "epochs": a.epochs,
+            "n_val": n_val, "val_rms_px": {"hold": none_rms, "ca": ca_rms, "learned": le_rms},
+            "best_epoch": best_ep + 1, "created": time.strftime("%Y-%m-%d %H:%M"), "seed": a.seed, "epochs": a.epochs,
             "torch": torch.__version__, "device": str(dev), "device_name": dev_name, "train_s": round(train_s, 1)}
     outp = Path(a.out)
     outp.parent.mkdir(parents=True, exist_ok=True)
     np.savez(outp, meta=np.array(json.dumps(meta)), **arrays)
-    # numpy float32 step == torch over the longest validation segment (the Orin runs the numpy one)
-    g = load_model(outp)
-    b = int(np.argmax([e - s for _, s, e in va_seg]))
-    ri, s, e = va_seg[b]
+    print(f"wrote {outp}")
+    return 0 if _stream_numpy_check(model, outp, runs, va_seg, norm, (a.h_min + a.h_max) / 2) else 1
+
+
+def _stream_val_rms(model, runs, va_seg, norm, warmup, chunk):
+    """Validation RMS [px] hold / CA / learned over whole segments from frame `warmup` (no run-time
+    fallbacks here: train/evaluate.py has them), and the number of (frame, horizon) samples."""
+    _, _, _, _, _, ys = norm
+    Xv, Hv, Yv, Mv = _pack(runs, va_seg, norm, warmup, chunk)
+    with torch.no_grad():
+        out, _ = model.gru(torch.as_tensor(Xv))
+        pv = model.heads(out, torch.as_tensor(Hv)).numpy() * ys
+    m = Mv > 0
+    D = np.zeros(Mv.shape[:2], np.float32)
+    Yraw = np.zeros(Yv.shape, np.float32)
+    Eh = np.zeros(Yv.shape, np.float32)
+    for b, (ri, s, e) in enumerate(va_seg):
+        D[b, :e - s] = runs[ri]["D"][s:e]
+        Yraw[b, :e - s] = np.nan_to_num(runs[ri]["Y"][s:e])
+        Eh[b, :e - s] = np.nan_to_num(runs[ri]["E_hold"][s:e])
+    Dk = np.broadcast_to(D[:, :, None, None], Yv.shape)
+    rms = lambda e: float(np.sqrt(np.mean(np.sum(e[m] ** 2, -1))))
+    return rms(Eh), rms(Yraw * Dk), rms((Yraw - pv) * Dk), int(m.sum())
+
+
+def _stream_numpy_check(model, path, runs, va_seg, norm, h_check) -> bool:
+    """numpy float32 step (the Orin's) == torch over the longest validation segment, up to 3000 frames."""
+    xm, xs, clip, hm, hs, ys = norm
+    g = load_model(path)
+    ri, s, e = va_seg[int(np.argmax([e - s for _, s, e in va_seg]))]
     n = min(e - s, 3000)
-    x = torch.as_tensor(np.clip((runs[ri]["rows"][s:s + n] - xm) / xs, -a.clip_z, a.clip_z)[None])
-    hcheck = (a.h_min + a.h_max) / 2
+    x = torch.as_tensor(np.clip((runs[ri]["rows"][s:s + n] - xm) / xs, -clip, clip)[None])
     with torch.no_grad():
         out, _ = model.gru(x)
-        rt = model.heads(out, torch.full((1, n, 1), (hcheck - hm) / hs)).numpy()[0, :, 0] * ys
+        rt = model.heads(out, torch.full((1, n, 1), (h_check - hm) / hs)).numpy()[0, :, 0] * ys
+    print(f"numpy float32 check over {n} frames ...")
     h, md = g.zero(), 0.0
     for j in range(n):
         h = g.step(g.normalise(runs[ri]["rows"][s + j]), h)
-        md = max(md, float(np.max(np.abs(g.head(h, hcheck) - rt[j]))))
-    print(f"wrote {outp}; numpy float32 vs torch max diff {md:.2e} ball diameters over {n} frames of a val segment")
-    return 0 if md <= STREAM_CHECK_MAX_DIFF else 1
+        md = max(md, float(np.max(np.abs(g.head(h, h_check) - rt[j]))))
+    print(f"numpy float32 vs torch max diff {md:.2e} ball diameters over {n} frames of a val segment "
+          f"(limit {STREAM_CHECK_MAX_DIFF:g})")
+    return md <= STREAM_CHECK_MAX_DIFF
+
+
+def check_stream(a, paths) -> int:
+    """--check: an exported stream model against torch rebuilt from its own arrays, on the same logs as its
+    training in the same order (validation runs from its meta), without training. Passes when the validation
+    RMS comes out as in the meta (so the file holds the trained weights and the data is the same; 1e-3 px +
+    1e-4 relative for another machine's float rounding) and the numpy float32 check passes."""
+    with np.load(a.check, allow_pickle=False) as z:
+        arr = {k: z[k] for k in z.files if k != "meta"}
+        meta = json.loads(str(z["meta"]))
+    if meta.get("kind") != "stream":
+        print(f"{a.check}: kind {meta.get('kind')!r}, --check is for stream models")
+        return 1
+    model = StreamGRU(hidden=meta["hidden"], head=meta["head"])
+    sd = {"gru.weight_ih_l0": arr["w_ih"], "gru.weight_hh_l0": arr["w_hh"], "gru.bias_ih_l0": arr["b_ih"],
+          "gru.bias_hh_l0": arr["b_hh"], "h1.weight": arr["h1_w"], "h1.bias": arr["h1_b"],
+          "h2.weight": arr["h2_w"], "h2.bias": arr["h2_b"]}
+    model.load_state_dict({k: torch.as_tensor(np.asarray(v, np.float32)) for k, v in sd.items()})
+    model.eval()
+    norm = (np.asarray(arr["x_mean"], np.float32), np.asarray(arr["x_std"], np.float32), float(meta["clip_z"]),
+            float(np.asarray(arr["h_mean"]).reshape(())), float(np.asarray(arr["h_std"]).reshape(())),
+            np.asarray(arr["y_std"], np.float32))
+    print(f"reading {len(paths)} logs and replaying the tracker (about 2 s a log) ...")
+    runs = DS.build_streams(paths, (meta["h_min_s"], meta["h_max_s"]), meta["per_frame"], seed=meta["seed"])
+    val_names = {Path(p).name for p in meta["val_runs"]}
+    va_runs = [i for i, r in enumerate(runs) if Path(r["path"]).name in val_names]
+    if len(va_runs) != len(val_names):
+        print(f"found {len(va_runs)} of the {len(val_names)} validation runs of the model in --logs")
+        return 1
+    va_seg = _segments(runs, va_runs)
+    none_rms, ca_rms, le_rms, n_val = _stream_val_rms(model, runs, va_seg, norm, meta["warmup"], meta["chunk"])
+    mv = meta["val_rms_px"]
+    print(f"val RMS [px] again: hold {none_rms:.2f}, CA {ca_rms:.2f}, learned {le_rms:.2f} (n {n_val}); in the meta: "
+          f"hold {mv['hold']:.2f}, CA {mv['ca']:.2f}, learned {mv['learned']:.2f} (n {meta['n_val']})")
+    same = n_val == meta["n_val"] and all(abs(x - mv[k]) <= 1e-3 + 1e-4 * abs(mv[k])
+                                          for k, x in (("hold", none_rms), ("ca", ca_rms), ("learned", le_rms)))
+    if not same:
+        print("validation RMS differs from the meta: the logs (or their order) are not the training ones, or the "
+              "file's weights are not the trained model's")
+    ok = _stream_numpy_check(model, a.check, runs, va_seg, norm, (meta["h_min_s"] + meta["h_max_s"]) / 2)
+    return 0 if ok and same else 1
 
 
 if __name__ == "__main__":

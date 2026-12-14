@@ -155,7 +155,8 @@ class StreamGRUModel:
         missing = [k for k in self.KEYS if k not in arrays]
         if missing:
             raise ValueError(f"model file misses {missing}")
-        self.a = {k: np.ascontiguousarray(np.asarray(arrays[k], np.float32)) for k in self.KEYS}
+        # np.array keeps 0-d arrays 0-d (np.ascontiguousarray made h_mean (1,), which numpy 2 refuses in float())
+        self.a = {k: np.array(arrays[k], np.float32, order="C") for k in self.KEYS}
         self.meta = meta
         self.warmup = int(meta["warmup"])
         self.clip_z = float(meta["clip_z"])         # step() clips the normalised row to +-clip_z, as in training
