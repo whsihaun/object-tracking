@@ -1,0 +1,204 @@
+{
+  "run_id": "2026-12-14-1748-mover-rand_sweep-s201",
+  "board": "jetson",
+  "csv": "2026-12-14-1748-mover-rand_sweep-s201-orin.csv",
+  "fields": [
+    "t",
+    "tick",
+    "frame_ts",
+    "u_px",
+    "v_px",
+    "detected",
+    "pan_deg",
+    "tilt_deg",
+    "laser_on",
+    "proc_ms",
+    "phase",
+    "lower_deg",
+    "upper_deg",
+    "lower_us",
+    "upper_us",
+    "clipped"
+  ],
+  "start_wall": "2026-12-14 17:48:02 +0900",
+  "start_monotonic_s": 332044.002607102,
+  "python": "3.10.12",
+  "platform": "Linux-5.15.199-tegra-aarch64-with-glibc2.35",
+  "git_sha": "e7d1b017e8d82931dc699ba27dd693133279c957",
+  "git_dirty": false,
+  "git_dirty_files": [],
+  "nvpmodel": "NV Power Mode: MAXN_SUPER\n2",
+  "tegrastats": "12-14-2026 17:48:03 RAM 2622/7607MB (lfb 30x4MB) SWAP 1/3804MB (cached 0MB) CPU [18%@1728,10%@1728,14%@1728,17%@1728,24%@1728,21%@1728] GR3D_FREQ 0% cpu@54.125C soc2@52.687C soc0@52.218C gpu@53.968C tj@54.125C soc1@53.156C VDD_IN 8397mW/8397mW VDD_CPU_GPU_CV 2204mW/2204mW VDD_SOC 2715mW/2715mW",
+  "cpu_clocks": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  },
+  "settings": {
+    "dry_run": false,
+    "pattern": "rand_sweep",
+    "pattern_values": {
+      "lower_deg": [
+        82.0,
+        138.0
+      ],
+      "upper_deg": [
+        110.0,
+        158.0
+      ],
+      "start_deg": [
+        138.0,
+        158.0
+      ],
+      "upper_speed_deg_s": [
+        70.0,
+        110.0
+      ],
+      "upper_acc_max_deg_s2": 800.0,
+      "upper_min_travel_deg": 20.0,
+      "upper_pause_p": 0.15,
+      "upper_pause_s": [
+        0.1,
+        0.5
+      ],
+      "lower_hold_s": [
+        1.0,
+        4.0
+      ],
+      "lower_speed_deg_s": [
+        4.0,
+        8.0
+      ],
+      "lower_min_travel_deg": 10.0,
+      "return_upper_speed_deg_s": 60.0,
+      "play_s": 120.0
+    },
+    "pattern_kind": "rand_sweep",
+    "seed": 201,
+    "seed_split": "test",
+    "play_commands": 6632,
+    "scan": null,
+    "direction_checked": true,
+    "ranges_deg": [
+      [
+        70.0,
+        155.0
+      ],
+      [
+        70.0,
+        160.0
+      ]
+    ],
+    "pattern_box_deg": [
+      [
+        80.0,
+        140.0
+      ],
+      [
+        75.0,
+        160.0
+      ]
+    ],
+    "max_speed_deg_s": 120.0,
+    "glide_speed_deg_s": 30.0,
+    "dt_s": 0.02,
+    "channels": {
+      "lower": 12,
+      "upper": 13
+    },
+    "pulse_us_0_180": [
+      500,
+      2500
+    ],
+    "offsets_deg": {
+      "lower": 0.0,
+      "upper": 180.0
+    },
+    "calib_path": "/home/sihaun-jetson/object-tracking/mover/calib.json",
+    "calib": {
+      "lower": {
+        "q_ref": 180.0,
+        "us_ref": 2500.0,
+        "us_per_deg": 11.012333333333332,
+        "points": 2
+      },
+      "upper": {
+        "q_ref": 0.0,
+        "us_ref": 2240.14,
+        "us_per_deg": 12.839444444444444,
+        "points": 2
+      }
+    },
+    "chip": {
+      "before": {
+        "mode1": 33,
+        "mode2": 4,
+        "prescale": 121
+      },
+      "after": {
+        "mode1": 33,
+        "prescale": 121
+      },
+      "mode": "joined",
+      "others_pulsing": []
+    },
+    "adopted_us": {
+      "12": 2039.84,
+      "13": 1956.8799999999999
+    }
+  },
+  "status": "closed",
+  "end_wall": "2026-12-14 17:50:19 +0900",
+  "end_monotonic_s": 332180.68642534,
+  "rows_written": 6734,
+  "rows_dropped": 0,
+  "summary": {
+    "exit": "normal",
+    "ticks": 6734,
+    "clipped": 0,
+    "driver_clipped": 0,
+    "readback_mismatches": 0,
+    "final_pose_deg": [
+      138.0,
+      158.0
+    ],
+    "t0_monotonic_s": 332046.022919971
+  },
+  "cpu_clocks_end": {
+    "fixed": true,
+    "policies": {
+      "policy0": {
+        "cpus": "0 1 2 3",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      },
+      "policy4": {
+        "cpus": "4 5",
+        "governor": "schedutil",
+        "min_khz": 1728000,
+        "max_khz": 1728000,
+        "hw_max_khz": 1728000,
+        "cur_khz": 1728000
+      }
+    }
+  }
+}

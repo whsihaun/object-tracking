@@ -1,0 +1,580 @@
+{
+ "tool": "tools/gru_backend_bench.py",
+ "model": "models/pred_rs_h512.npz",
+ "log": "logs/runs/2026-12-14-1625-rec-rs-s101-orin.csv",
+ "seconds": 40.0,
+ "rounds": 3,
+ "rule": "valid only if numpy6's OpenCV work p99 >= 2 x numpy1's (the bench sees the known starvation) and every GPU run's head differs from numpy by <= 1e-3 ball diameters; a GPU variant is adopted if its median step p99 <= numpy1's median step p99 and its mean CPU <= numpy1's mean CPU + 1 %-point; if both GPU variants qualify, the one with the lower median step p99; if none, numpy1",
+ "runs": [
+  {
+   "cond": "nomodel",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 8,
+   "cpu_pct": 59.4,
+   "backend": null,
+   "steps": 0,
+   "frames": 2403,
+   "ticks": 4004,
+   "step_p50": null,
+   "step_p99": null,
+   "step_max": null,
+   "cv_work_p50": 3.641,
+   "cv_work_p99": 4.116,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.015,
+   "ctrl_gap_max": 10.46,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": null,
+   "round": 1
+  },
+  {
+   "cond": "numpy1",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 8,
+   "cpu_pct": 62.7,
+   "backend": {
+    "backend": "numpy"
+   },
+   "steps": 2400,
+   "frames": 2400,
+   "ticks": 4000,
+   "step_p50": 0.479,
+   "step_p99": 0.613,
+   "step_max": 0.875,
+   "cv_work_p50": 3.593,
+   "cv_work_p99": 3.952,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.013,
+   "ctrl_gap_max": 10.297,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": null,
+   "round": 1
+  },
+  {
+   "cond": "numpy6",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": null,
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": null,
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 6
+   },
+   "threads_in_process": 13,
+   "cpu_pct": 535.7,
+   "backend": {
+    "backend": "numpy"
+   },
+   "steps": 2403,
+   "frames": 2403,
+   "ticks": 4003,
+   "step_p50": 0.466,
+   "step_p99": 2.375,
+   "step_max": 8.581,
+   "cv_work_p50": 5.453,
+   "cv_work_p99": 26.279,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 11.797,
+   "ctrl_gap_max": 21.751,
+   "ctrl_gaps_over_20ms": 1,
+   "head_maxdiff_ball": null,
+   "round": 1
+  },
+  {
+   "cond": "trt_blocking",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 9,
+   "cpu_pct": 61.9,
+   "backend": {
+    "backend": "trt",
+    "tensorrt": "10.3.0",
+    "precision": "fp32",
+    "cuda_graph": true,
+    "zero_copy": true,
+    "sync_asked": "blocking",
+    "sync_in_force": "blocking",
+    "build_s": 2.88
+   },
+   "steps": 2402,
+   "frames": 2402,
+   "ticks": 4003,
+   "step_p50": 0.52,
+   "step_p99": 0.583,
+   "step_max": 0.819,
+   "cv_work_p50": 2.992,
+   "cv_work_p99": 3.68,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.01,
+   "ctrl_gap_max": 10.112,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": 1.862645149230957e-07,
+   "round": 1
+  },
+  {
+   "cond": "trt_spin",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 9,
+   "cpu_pct": 63.3,
+   "backend": {
+    "backend": "trt",
+    "tensorrt": "10.3.0",
+    "precision": "fp32",
+    "cuda_graph": true,
+    "zero_copy": true,
+    "sync_asked": "spin",
+    "sync_in_force": "spin",
+    "build_s": 2.77
+   },
+   "steps": 2401,
+   "frames": 2401,
+   "ticks": 4002,
+   "step_p50": 0.468,
+   "step_p99": 0.542,
+   "step_max": 0.761,
+   "cv_work_p50": 2.983,
+   "cv_work_p99": 3.686,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.01,
+   "ctrl_gap_max": 10.141,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": 1.4901161193847656e-07,
+   "round": 1
+  },
+  {
+   "cond": "numpy1",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 8,
+   "cpu_pct": 63.4,
+   "backend": {
+    "backend": "numpy"
+   },
+   "steps": 2400,
+   "frames": 2400,
+   "ticks": 4000,
+   "step_p50": 0.48,
+   "step_p99": 0.551,
+   "step_max": 0.654,
+   "cv_work_p50": 2.967,
+   "cv_work_p99": 3.648,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.455,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": null,
+   "round": 2
+  },
+  {
+   "cond": "numpy6",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": null,
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": null,
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 6
+   },
+   "threads_in_process": 13,
+   "cpu_pct": 540.8,
+   "backend": {
+    "backend": "numpy"
+   },
+   "steps": 2403,
+   "frames": 2403,
+   "ticks": 4003,
+   "step_p50": 0.387,
+   "step_p99": 2.445,
+   "step_max": 17.958,
+   "cv_work_p50": 5.442,
+   "cv_work_p99": 28.62,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 11.872,
+   "ctrl_gap_max": 16.341,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": null,
+   "round": 2
+  },
+  {
+   "cond": "trt_blocking",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 9,
+   "cpu_pct": 61.8,
+   "backend": {
+    "backend": "trt",
+    "tensorrt": "10.3.0",
+    "precision": "fp32",
+    "cuda_graph": true,
+    "zero_copy": true,
+    "sync_asked": "blocking",
+    "sync_in_force": "blocking",
+    "build_s": 2.93
+   },
+   "steps": 2402,
+   "frames": 2402,
+   "ticks": 4003,
+   "step_p50": 0.513,
+   "step_p99": 0.57,
+   "step_max": 1.858,
+   "cv_work_p50": 2.994,
+   "cv_work_p99": 3.725,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.059,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": 1.4156103134155273e-07,
+   "round": 2
+  },
+  {
+   "cond": "trt_spin",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 9,
+   "cpu_pct": 63.4,
+   "backend": {
+    "backend": "trt",
+    "tensorrt": "10.3.0",
+    "precision": "fp32",
+    "cuda_graph": true,
+    "zero_copy": true,
+    "sync_asked": "spin",
+    "sync_in_force": "spin",
+    "build_s": 2.83
+   },
+   "steps": 2403,
+   "frames": 2403,
+   "ticks": 4003,
+   "step_p50": 0.476,
+   "step_p99": 0.575,
+   "step_max": 0.754,
+   "cv_work_p50": 2.984,
+   "cv_work_p99": 3.724,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.013,
+   "ctrl_gap_max": 10.162,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": 1.4901161193847656e-07,
+   "round": 2
+  },
+  {
+   "cond": "nomodel",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 8,
+   "cpu_pct": 58.9,
+   "backend": null,
+   "steps": 0,
+   "frames": 2400,
+   "ticks": 4000,
+   "step_p50": null,
+   "step_p99": null,
+   "step_max": null,
+   "cv_work_p50": 3.567,
+   "cv_work_p99": 3.635,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.01,
+   "ctrl_gap_max": 10.025,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": null,
+   "round": 2
+  },
+  {
+   "cond": "numpy6",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": null,
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": null,
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 6
+   },
+   "threads_in_process": 13,
+   "cpu_pct": 548.6,
+   "backend": {
+    "backend": "numpy"
+   },
+   "steps": 2403,
+   "frames": 2403,
+   "ticks": 4003,
+   "step_p50": 0.371,
+   "step_p99": 2.669,
+   "step_max": 11.59,
+   "cv_work_p50": 5.626,
+   "cv_work_p99": 32.135,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 11.845,
+   "ctrl_gap_max": 21.431,
+   "ctrl_gaps_over_20ms": 1,
+   "head_maxdiff_ball": null,
+   "round": 3
+  },
+  {
+   "cond": "trt_blocking",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 9,
+   "cpu_pct": 62.1,
+   "backend": {
+    "backend": "trt",
+    "tensorrt": "10.3.0",
+    "precision": "fp32",
+    "cuda_graph": true,
+    "zero_copy": true,
+    "sync_asked": "blocking",
+    "sync_in_force": "blocking",
+    "build_s": 2.97
+   },
+   "steps": 2402,
+   "frames": 2402,
+   "ticks": 4003,
+   "step_p50": 0.516,
+   "step_p99": 0.586,
+   "step_max": 0.794,
+   "cv_work_p50": 2.974,
+   "cv_work_p99": 3.666,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.012,
+   "ctrl_gap_max": 10.37,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": 1.1920928955078125e-07,
+   "round": 3
+  },
+  {
+   "cond": "trt_spin",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 9,
+   "cpu_pct": 63.3,
+   "backend": {
+    "backend": "trt",
+    "tensorrt": "10.3.0",
+    "precision": "fp32",
+    "cuda_graph": true,
+    "zero_copy": true,
+    "sync_asked": "spin",
+    "sync_in_force": "spin",
+    "build_s": 2.89
+   },
+   "steps": 2403,
+   "frames": 2403,
+   "ticks": 4003,
+   "step_p50": 0.474,
+   "step_p99": 0.544,
+   "step_max": 0.78,
+   "cv_work_p50": 2.985,
+   "cv_work_p99": 3.686,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.13,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": 1.4901161193847656e-07,
+   "round": 3
+  },
+  {
+   "cond": "nomodel",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 8,
+   "cpu_pct": 59.6,
+   "backend": null,
+   "steps": 0,
+   "frames": 2403,
+   "ticks": 4004,
+   "step_p50": null,
+   "step_p99": null,
+   "step_max": null,
+   "cv_work_p50": 2.946,
+   "cv_work_p99": 3.646,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.142,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": null,
+   "round": 3
+  },
+  {
+   "cond": "numpy1",
+   "seconds": 40.0,
+   "env_OPENBLAS_NUM_THREADS": "1",
+   "blas": {
+    "env_OPENBLAS_NUM_THREADS": "1",
+    "lib": "/usr/lib/aarch64-linux-gnu/openblas-pthread/libblas.so.3",
+    "threads": 1
+   },
+   "threads_in_process": 8,
+   "cpu_pct": 63.1,
+   "backend": {
+    "backend": "numpy"
+   },
+   "steps": 2403,
+   "frames": 2403,
+   "ticks": 4003,
+   "step_p50": 0.482,
+   "step_p99": 0.562,
+   "step_max": 0.666,
+   "cv_work_p50": 2.978,
+   "cv_work_p99": 3.666,
+   "ctrl_gap_p50": 10.0,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.116,
+   "ctrl_gaps_over_20ms": 0,
+   "head_maxdiff_ball": null,
+   "round": 3
+  }
+ ],
+ "summary": {
+  "nomodel": {
+   "n": 3,
+   "cpu_mean": 59.3,
+   "cpu_sd": 0.4,
+   "step_p50": null,
+   "step_p99": null,
+   "step_max": null,
+   "cv_work_p50": 3.567,
+   "cv_work_p99": 3.646,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.142,
+   "ctrl_gaps_over_20ms": 0,
+   "blas_threads": [
+    1
+   ],
+   "head_maxdiff_ball": null
+  },
+  "numpy1": {
+   "n": 3,
+   "cpu_mean": 63.1,
+   "cpu_sd": 0.4,
+   "step_p50": 0.48,
+   "step_p99": 0.562,
+   "step_max": 0.666,
+   "cv_work_p50": 2.978,
+   "cv_work_p99": 3.666,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.297,
+   "ctrl_gaps_over_20ms": 0,
+   "blas_threads": [
+    1
+   ],
+   "head_maxdiff_ball": null
+  },
+  "numpy6": {
+   "n": 3,
+   "cpu_mean": 541.7,
+   "cpu_sd": 6.5,
+   "step_p50": 0.387,
+   "step_p99": 2.445,
+   "step_max": 11.59,
+   "cv_work_p50": 5.453,
+   "cv_work_p99": 28.62,
+   "ctrl_gap_p99": 11.845,
+   "ctrl_gap_max": 21.431,
+   "ctrl_gaps_over_20ms": 2,
+   "blas_threads": [
+    6
+   ],
+   "head_maxdiff_ball": null
+  },
+  "trt_blocking": {
+   "n": 3,
+   "cpu_mean": 61.9,
+   "cpu_sd": 0.2,
+   "step_p50": 0.516,
+   "step_p99": 0.583,
+   "step_max": 0.819,
+   "cv_work_p50": 2.992,
+   "cv_work_p99": 3.68,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.112,
+   "ctrl_gaps_over_20ms": 0,
+   "blas_threads": [
+    1
+   ],
+   "head_maxdiff_ball": 1.862645149230957e-07
+  },
+  "trt_spin": {
+   "n": 3,
+   "cpu_mean": 63.3,
+   "cpu_sd": 0.1,
+   "step_p50": 0.474,
+   "step_p99": 0.544,
+   "step_max": 0.761,
+   "cv_work_p50": 2.984,
+   "cv_work_p99": 3.686,
+   "ctrl_gap_p99": 10.011,
+   "ctrl_gap_max": 10.141,
+   "ctrl_gaps_over_20ms": 0,
+   "blas_threads": [
+    1
+   ],
+   "head_maxdiff_ball": 1.4901161193847656e-07
+  }
+ },
+ "decision": {
+  "valid": true,
+  "checks": {
+   "positive_control": true,
+   "gpu_equal_to_numpy": true
+  },
+  "qualifies": {
+   "trt_blocking": false,
+   "trt_spin": true
+  },
+  "adopt": "trt_spin"
+ }
+}
