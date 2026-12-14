@@ -21,7 +21,7 @@ RTX 50 계열 (Blackwell, sm_120) 은 cu128 이상 빌드만 지원함 — cu124
 ## 데이터
 젯슨 카메라 로그 (`frame_ts, u_px, v_px, detected, diameter_px` 가 있는 CSV) 를 `data/` 에 복사:
 ```bash
-rsync -av sihaun-jetson:object-tracking/logs/runs/'*cam*-orin.csv' data/
+rsync -av sihaun-jetson@sihaun-jetson:object-tracking/logs/runs/'*cam*-orin.csv' data/
 ```
 표적기 seed 궤적 (`mover/target_mover.py`) 과 손으로 움직인 공 녹화를 섞으면 좋음. 서보 · 레이저 없이 `tools/vision_run.py` 만으로 모을 수 있음.
 
@@ -29,7 +29,7 @@ rsync -av sihaun-jetson:object-tracking/logs/runs/'*cam*-orin.csv' data/
 ```bash
 python -m train.train --logs 'data/*.csv' --out models/pred.npz          # val 은 run 파일 단위
 python -m train.evaluate --logs 'data/<val run>.csv' --model models/pred.npz --h-ms 20 50 80 120
-scp models/pred.npz sihaun-jetson:object-tracking/models/
+scp models/pred.npz sihaun-jetson@sihaun-jetson:object-tracking/models/
 ```
 `train.train` 은 내보낸 numpy 추론과 torch 출력을 비교해 최대 차가 1e-4 를 넘으면 exit 1.
 젯슨 실행: `tools/track_run.py --mode learned --model models/pred.npz ...`
@@ -51,7 +51,7 @@ for H in 256 512 1024; do
   python -m train.train --kind stream --hidden $H --logs $LOGS --val-runs rs-s101- rs-s102- rs-s103- \
       --out models/pred_rs_h$H.npz 2>&1 | tee models/pred_rs_h$H.log
 done
-scp models/pred_rs_h*.npz models/pred_rs_h*.log sihaun-jetson:object-tracking/models/
+scp models/pred_rs_h*.npz models/pred_rs_h*.log sihaun-jetson@sihaun-jetson:object-tracking/models/
 ```
 기본값: epoch 100 · 조각 32 개씩 · lr 1e-3 (AdamW, weight decay 1e-4, cosine) · `--piece 2048` · `--chunk 128` ·
 `--warmup 60` (1 s) · 출력층 폭 32 · dropout 0.1 · 입력 ±6 σ 에서 자름 · dt · hit 의 척도 하한 0.004 s · 0.5 (에이전트 가정).
